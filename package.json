@@ -1,0 +1,26 @@
+{
+  "name": "intiva-v2",
+  "version": "0.1.0",
+  "private": true,
+  "description": "INTIVA v2 — Spatial Asset Management System Monorepo",
+  "packageManager": "pnpm@10.11.0",
+  "engines": {
+    "node": ">=22.0.0",
+    "pnpm": ">=9.0.0"
+  },
+  "scripts": {
+    "dev:api": "pnpm --filter @intiva/api dev",
+    "dev:web": "pnpm --filter @intiva/web dev",
+    "build": "pnpm -r build",
+    "typecheck": "pnpm -r typecheck",
+    "test": "pnpm -r test",
+    "db:migrate": "pnpm --filter @intiva/api db:migrate",
+    "db:seed": "pnpm --filter @intiva/api db:seed",
+    "db:reset": "pnpm --filter @intiva/api db:reset",
+    "infra:up": "docker compose up -d",
+    "infra:down": "docker compose down"
+  },
+  "devDependencies": {
+    "typescript": "^5.8.3"
+  }
+}

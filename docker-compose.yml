@@ -1,0 +1,48 @@
+name: intiva-v2
+
+services:
+  postgres:
+    image: postgis/postgis:16-3.4
+    container_name: intiva-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-intiva}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-intiva_dev_secret}
+      POSTGRES_DB: ${POSTGRES_DB:-intiva_v2}
+      TZ: Asia/Jakarta
+    ports:
+      - "${POSTGRES_PORT:-5433}:5432"
+    volumes:
+      - intiva_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-intiva} -d ${POSTGRES_DB:-intiva_v2}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+
+  minio:
+    # Docker Hub minio/minio was archived/restricted; using Chainguard's MinIO image
+    image: cgr.dev/chainguard/minio:latest-dev
+    container_name: intiva-minio
+    restart: unless-stopped
+    user: "0:0"
+    command: server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:-intiva_minio}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-intiva_minio_secret}
+    ports:
+      - "${MINIO_API_PORT:-9000}:9000"
+      - "${MINIO_CONSOLE_PORT:-9001}:9001"
+    volumes:
+      - intiva_minio_data:/data
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:9000/minio/health/live >/dev/null 2>&1 || curl -sf http://127.0.0.1:9000/minio/health/live >/dev/null 2>&1 || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+
+volumes:
+  intiva_pgdata:
+  intiva_minio_data:
