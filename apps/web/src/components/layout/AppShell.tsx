@@ -4,18 +4,19 @@ import {
   ClipboardCheck,
   FileText,
   Layers,
+  LogOut,
   Map as MapIcon,
+  Menu,
   Palette,
   Receipt,
-  Search,
   Settings,
-  Menu,
   X,
 } from 'lucide-react';
-import { useState, type ReactNode } from 'react';
-import { NavLink, useLocation } from 'react-router-dom';
-import { Badge } from '@/components/ui/status-badge';
+import { type ReactNode, useState } from 'react';
+import { NavLink, useLocation, useNavigate } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
+import { Badge } from '@/components/ui/status-badge';
+import { useAuth } from '@/contexts/AuthContext';
 import { ARCHITECTURAL_TRANSITION, cn } from '@/lib/utils';
 
 interface NavItem {
@@ -26,36 +27,63 @@ interface NavItem {
   disabled?: boolean;
 }
 
-const FOUNDATION_NAV: NavItem[] = [
-  {
-    label: 'Design System',
-    to: '/design-system',
-    icon: Palette,
-    phaseBadge: 'P0',
-  },
+const OPERATIONS_NAV: NavItem[] = [
+  { label: 'Spatial Map', to: '/map', icon: MapIcon },
+  { label: 'Assets & Units', to: '/assets', icon: Building2 },
 ];
 
 const UPCOMING_NAV: NavItem[] = [
-  { label: 'Spatial Map', to: '/map', icon: MapIcon, phaseBadge: 'P2', disabled: true },
-  { label: 'Assets & Units', to: '/assets', icon: Building2, phaseBadge: 'P1', disabled: true },
-  { label: 'Contracts', to: '/contracts', icon: FileText, phaseBadge: 'P3', disabled: true },
-  { label: 'Billing Ledger', to: '/billing', icon: Receipt, phaseBadge: 'P3', disabled: true },
+  { label: 'Contracts', to: '/contracts', icon: FileText, phaseBadge: 'P2', disabled: true },
+  { label: 'Billing Ledger', to: '/billing', icon: Receipt, phaseBadge: 'P2', disabled: true },
   {
     label: 'Tenant Onboarding',
     to: '/onboarding',
     icon: ClipboardCheck,
-    phaseBadge: 'P4',
+    phaseBadge: 'P3',
     disabled: true,
   },
 ];
 
+const SYSTEM_NAV: NavItem[] = [
+  {
+    label: 'Design System',
+    to: '/design-system',
+    icon: Palette,
+    phaseBadge: 'UI',
+  },
+];
+
+const ROUTE_TITLES: Record<string, string> = {
+  '/map': 'Spatial Floorplan Workspace',
+  '/assets': 'Polymorphic Asset Directory',
+  '/design-system': 'Design System Reference',
+};
+
 interface AppShellProps {
   children: ReactNode;
+  /** Full-viewport mode for `/map` (`h-[calc(100vh-56px)]` with no outer padding) */
+  fullBleed?: boolean;
 }
 
-export function AppShell({ children }: AppShellProps) {
+function getInitials(fullName: string): string {
+  const parts = fullName.trim().split(/\s+/);
+  if (parts.length === 0) return 'U';
+  if (parts.length === 1) return parts[0]!.slice(0, 2).toUpperCase();
+  return `${parts[0]![0] ?? ''}${parts[parts.length - 1]![0] ?? ''}`.toUpperCase();
+}
+
+export function AppShell({ children, fullBleed = false }: AppShellProps) {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const location = useLocation();
+  const navigate = useNavigate();
+  const { user, logout } = useAuth();
+
+  const handleLogout = async () => {
+    await logout();
+    navigate('/login', { replace: true });
+  };
+
+  const pageBreadcrumb = ROUTE_TITLES[location.pathname] ?? 'Workspace';
 
   const renderNavSection = (title: string, items: NavItem[]) => (
     <div className="space-y-1">
@@ -69,7 +97,7 @@ export function AppShell({ children }: AppShellProps) {
             <div
               key={item.to}
               aria-disabled="true"
-              className="flex h-8 items-center justify-between rounded-md px-2.5 text-[13px] text-[var(--text-muted)] opacity-65 select-none"
+              className="flex h-8 items-center justify-between rounded-md px-2.5 text-[13px] text-[var(--text-muted)] opacity-60 select-none"
             >
               <span className="flex items-center gap-2.5 truncate">
                 <Icon className="size-4 shrink-0" />
@@ -153,8 +181,9 @@ export function AppShell({ children }: AppShellProps) {
 
       {/* Navigation */}
       <nav className="flex-1 space-y-6 overflow-y-auto px-3 py-4">
-        {renderNavSection('Foundation', FOUNDATION_NAV)}
-        {renderNavSection('Operations (Scheduled)', UPCOMING_NAV)}
+        {renderNavSection('Spatial & Assets', OPERATIONS_NAV)}
+        {renderNavSection('Commercial (Scheduled)', UPCOMING_NAV)}
+        {renderNavSection('System', SYSTEM_NAV)}
       </nav>
 
       {/* Sidebar Footer */}
@@ -165,7 +194,7 @@ export function AppShell({ children }: AppShellProps) {
               GKP · Sudirman
             </div>
             <div className="font-mono-data text-[11px] text-[var(--text-muted)]">
-              SRID 4326 · Phase 0
+              SRID 4326 · PostGIS
             </div>
           </div>
           <Settings className="size-3.5 shrink-0 text-[var(--text-muted)]" />
@@ -177,18 +206,18 @@ export function AppShell({ children }: AppShellProps) {
   return (
     <div className="flex min-h-screen w-full bg-[var(--bg-canvas)] text-[var(--text-primary)]">
       {/* Desktop Fixed Sidebar */}
-      <aside className="hidden w-[240px] shrink-0 border-r border-[var(--border-subtle)] lg:block">
+      <aside className="hidden w-[232px] shrink-0 border-r border-[var(--border-subtle)] lg:block">
         <div className="sticky top-0 h-screen">{sidebarContent}</div>
       </aside>
 
       {/* Mobile Drawer Overlay */}
       {mobileMenuOpen && (
-        <div className="fixed inset-0 z-40 flex lg:hidden">
+        <div className="fixed inset-0 z-50 flex lg:hidden">
           <div
             className="fixed inset-0 bg-[var(--brand-primary)]/20 backdrop-blur-[1px]"
             onClick={() => setMobileMenuOpen(false)}
           />
-          <aside className="relative z-50 w-[260px] border-r border-[var(--border-subtle)] shadow-md">
+          <aside className="relative z-50 w-[256px] border-r border-[var(--border-subtle)] shadow-md">
             {sidebarContent}
           </aside>
         </div>
@@ -197,7 +226,7 @@ export function AppShell({ children }: AppShellProps) {
       {/* Main Content Area */}
       <div className="flex min-w-0 flex-1 flex-col">
         {/* Topbar — Exact 56px (h-14) height matching DESIGN_SYSTEM.md §5 */}
-        <header className="sticky top-0 z-30 flex h-14 items-center justify-between gap-4 border-b border-[var(--border-subtle)] bg-[var(--bg-surface)] px-4 lg:px-6">
+        <header className="sticky top-0 z-30 flex h-14 shrink-0 items-center justify-between gap-4 border-b border-[var(--border-subtle)] bg-[var(--bg-surface)] px-4 lg:px-6">
           <div className="flex items-center gap-3 min-w-0">
             <Button
               variant="outline"
@@ -212,48 +241,53 @@ export function AppShell({ children }: AppShellProps) {
               <span className="text-[var(--text-muted)] hidden sm:inline">INTIVA v2</span>
               <span className="text-[var(--border-strong)] hidden sm:inline">/</span>
               <span className="font-medium text-[var(--text-primary)] truncate">
-                Design System Verification
+                {pageBreadcrumb}
               </span>
             </div>
           </div>
 
           <div className="flex items-center gap-3">
-            <div className="relative hidden md:block w-60">
-              <Search className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-[var(--text-muted)]" />
-              <input
-                type="search"
-                readOnly
-                value=""
-                placeholder="Quick jump (Phase 1)..."
-                className="h-8 w-full rounded-md border border-[var(--border-subtle)] bg-[var(--bg-canvas)] pl-8 pr-11 text-[12px] text-[var(--text-secondary)] placeholder:text-[var(--text-muted)] focus:outline-none"
-              />
-              <kbd className="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 rounded border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-1 font-mono-data text-[10px] text-[var(--text-muted)]">
-                ⌘K
-              </kbd>
-            </div>
+            {user && (
+              <Badge variant="outline" className="font-mono-data uppercase">
+                {user.role}
+              </Badge>
+            )}
 
-            <Badge variant="outline" className="font-mono-data">
-              PHASE 0
-            </Badge>
-
-            <div className="flex items-center gap-2 border-l border-[var(--border-subtle)] pl-3">
-              <div className="flex size-7 items-center justify-center rounded-md border border-[var(--border-strong)] bg-[var(--bg-elevated)] font-mono-data text-[11px] font-semibold text-[var(--text-primary)]">
-                BS
-              </div>
-              <div className="hidden sm:block leading-tight">
-                <div className="text-[12px] font-medium text-[var(--text-primary)]">
-                  Budi Santoso
+            {user && (
+              <div className="flex items-center gap-2.5 border-l border-[var(--border-subtle)] pl-3">
+                <div className="flex size-7 items-center justify-center rounded-md border border-[var(--border-strong)] bg-[var(--bg-elevated)] font-mono-data text-[11px] font-semibold text-[var(--text-primary)]">
+                  {getInitials(user.fullName)}
                 </div>
-                <div className="text-[11px] text-[var(--text-muted)]">Admin</div>
+                <div className="hidden sm:block leading-tight">
+                  <div className="text-[12px] font-medium text-[var(--text-primary)]">
+                    {user.fullName}
+                  </div>
+                  <div className="font-mono-data text-[10px] text-[var(--text-muted)]">
+                    {user.email}
+                  </div>
+                </div>
+                <Button
+                  variant="ghost"
+                  size="compactIcon"
+                  onClick={() => void handleLogout()}
+                  title="Sign out"
+                  aria-label="Sign out"
+                >
+                  <LogOut className="size-3.5" />
+                </Button>
               </div>
-            </div>
+            )}
           </div>
         </header>
 
         {/* Page Viewport */}
-        <main className="flex-1 p-4 lg:p-6">
-          <div className="mx-auto max-w-[1200px]">{children}</div>
-        </main>
+        {fullBleed ? (
+          <main className="h-[calc(100vh-56px)] w-full overflow-hidden">{children}</main>
+        ) : (
+          <main className="flex-1 p-4 lg:p-6">
+            <div className="mx-auto max-w-[1280px]">{children}</div>
+          </main>
+        )}
       </div>
     </div>
   );

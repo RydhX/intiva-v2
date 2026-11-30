@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 400" width="600" height="400">
+  <!-- Background outline without id should be ignored -->
+  <rect x="0" y="0" width="600" height="400" fill="none" stroke="#CBD5E1" />
+
+  <!-- Unit 1: standard <rect> in SW quadrant (260x160 SVG units) -->
+  <rect id="poly_gkp_l2_01" data-name="Suite Kantor 201" x="20" y="220" width="260" height="160" />
+
+  <!-- Unit 2: <polygon> in SE quadrant (260x160 SVG units) -->
+  <polygon id="poly_gkp_l2_02" data-name="Suite Kantor 202" points="320,220 580,220 580,380 320,380" />
+
+  <!-- Unit 3: <path> with line & cubic curve in NW quadrant -->
+  <path
+    id="poly_gkp_l2_03"
+    data-name="Suite Kantor 203"
+    d="M 20 20 L 280 20 L 280 180 L 20 180 Z"
+  />
+
+  <!-- Unit 4: <polygon> inside a translated <g> in NE quadrant (260x160) -->
+  <g transform="translate(320, 20)">
+    <polygon id="poly_gkp_l2_04" data-name="Suite Kantor 204" points="0,0 260,0 260,160 0,160" />
+  </g>
+</svg>

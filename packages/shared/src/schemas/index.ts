@@ -103,8 +103,18 @@ export const createUserSchema = z.object({
   tenantId: uuidSchema.nullable().optional(),
 });
 
+export const authUserSchema = z.object({
+  id: uuidSchema,
+  email: z.string().email(),
+  fullName: z.string(),
+  role: userRoleSchema,
+  isSuspended: z.boolean(),
+  tenantId: uuidSchema.nullable(),
+});
+
 export type LoginInput = z.infer<typeof loginInputSchema>;
 export type CreateUserInput = z.infer<typeof createUserSchema>;
+export type AuthUser = z.infer<typeof authUserSchema>;
 
 // ==========================================
 // 4. Locations & Polymorphic Assets
@@ -127,6 +137,49 @@ export const createLocationSchema = z.object({
   isActive: z.boolean().default(true),
 });
 
+export const spaceSpecsSchema = z
+  .object({
+    ceilingHeightM: z.coerce.number().positive().optional(),
+    powerCapacityKva: z.coerce.number().positive().optional(),
+    acZone: z.string().trim().max(64).optional(),
+    fiberReady: z.boolean().optional(),
+    waterDrainage: z.boolean().optional(),
+    frontage: z.string().trim().max(160).optional(),
+    meetingRoomBuiltIn: z.boolean().optional(),
+    naturalLight: z.string().trim().max(120).optional(),
+    maintenanceReason: z.string().trim().max(300).optional(),
+    retiredReason: z.string().trim().max(300).optional(),
+  })
+  .passthrough();
+
+export const facilitySpecsSchema = z
+  .object({
+    manufacturer: z.string().trim().max(120).optional(),
+    model: z.string().trim().max(120).optional(),
+    serialNumber: z.string().trim().max(120).optional(),
+    coolingCapacityTr: z.coerce.number().positive().optional(),
+    ratedPowerKva: z.coerce.number().positive().optional(),
+    airflowCfm: z.coerce.number().positive().optional(),
+    maintenanceIntervalDays: z.coerce.number().int().positive().optional(),
+    servedFloor: z.string().trim().max(64).optional(),
+    lastLoadTestDate: z.string().trim().max(32).optional(),
+    scheduledServiceNotes: z.string().trim().max(500).optional(),
+  })
+  .passthrough();
+
+export const equipmentSpecsSchema = z
+  .object({
+    manufacturer: z.string().trim().max(120).optional(),
+    model: z.string().trim().max(120).optional(),
+    serialNumber: z.string().trim().max(120).optional(),
+    assetTag: z.string().trim().max(64).optional(),
+    warrantyExpiry: z.string().trim().max(32).optional(),
+    condition: z.string().trim().max(64).optional(),
+  })
+  .passthrough();
+
+export const assetSpecsSchema = z.record(z.unknown());
+
 export const createAssetSchema = z.object({
   locationId: uuidSchema,
   code: z
@@ -143,7 +196,28 @@ export const createAssetSchema = z.object({
   basePriceIdr: nonNegativeIdrSchema.default(0),
   svgPolygonId: z.string().trim().max(128).nullable().optional(),
   geom: geoJsonPolygonSchema.nullable().optional(),
-  specs: z.record(z.unknown()).default({}),
+  specs: assetSpecsSchema.default({}),
+});
+
+export const updateAssetSchema = z.object({
+  locationId: uuidSchema.optional(),
+  code: z
+    .string()
+    .trim()
+    .min(2)
+    .max(40)
+    .regex(/^[A-Z0-9_-]+$/, 'Code must be uppercase alphanumeric with - or _')
+    .optional(),
+  name: z.string().trim().min(2).max(160).optional(),
+  category: assetCategorySchema.optional(),
+  subType: z.string().trim().max(64).nullable().optional(),
+  status: assetStatusSchema.optional(),
+  areaSqm: z.coerce.number().positive().max(1_000_000).nullable().optional(),
+  basePriceIdr: nonNegativeIdrSchema.optional(),
+  svgPolygonId: z.string().trim().max(128).nullable().optional(),
+  geom: geoJsonPolygonSchema.nullable().optional(),
+  specs: assetSpecsSchema.optional(),
+  activityNote: z.string().trim().max(500).optional(),
 });
 
 export const createAssetActivitySchema = z.object({
@@ -153,9 +227,204 @@ export const createAssetActivitySchema = z.object({
   metadata: z.record(z.unknown()).default({}),
 });
 
+export const createAssetActivityBodySchema = createAssetActivitySchema.omit({
+  assetId: true,
+});
+
+export const assetListQuerySchema = z.object({
+  buildingId: uuidSchema.optional(),
+  floorId: uuidSchema.optional(),
+  locationId: uuidSchema.optional(),
+  category: assetCategorySchema.optional(),
+  status: spatialStatusSchema.optional(),
+  search: z.string().trim().max(120).optional(),
+  page: z.coerce.number().int().min(1).default(1),
+  pageSize: z.coerce.number().int().min(1).max(200).default(100),
+});
+
+// Spatial Georeferencing & Map DTOs
+export const geoBboxSchema = z
+  .tuple([
+    z.number().min(-180).max(180),
+    z.number().min(-90).max(90),
+    z.number().min(-180).max(180),
+    z.number().min(-90).max(90),
+  ])
+  .refine(([minLng, minLat, maxLng, maxLat]) => maxLng > minLng && maxLat > minLat, {
+    message: 'Bounding box must satisfy maxLng > minLng and maxLat > minLat',
+  });
+
+export const svgAnchorPointSchema = z.object({
+  svg_x: z.number(),
+  svg_y: z.number(),
+  lon: z.number().min(-180).max(180),
+  lat: z.number().min(-90).max(90),
+});
+
+export const occupancyStatsSchema = z.object({
+  totalUnits: z.number().int().nonnegative(),
+  availableUnits: z.number().int().nonnegative(),
+  occupiedUnits: z.number().int().nonnegative(),
+  expiringSoonUnits: z.number().int().nonnegative(),
+  maintenanceUnits: z.number().int().nonnegative(),
+  retiredUnits: z.number().int().nonnegative(),
+  occupancyRate: z.number().min(0).max(100),
+  totalAreaSqm: z.number().nonnegative(),
+  occupiedAreaSqm: z.number().nonnegative(),
+});
+
+export type GeoBbox = z.infer<typeof geoBboxSchema>;
+export type SvgAnchorPoint = z.infer<typeof svgAnchorPointSchema>;
+export type OccupancyStats = z.infer<typeof occupancyStatsSchema>;
+
+export interface LocationTreeNode {
+  id: string;
+  parentId: string | null;
+  code: string;
+  name: string;
+  type: 'SITE' | 'BUILDING' | 'FLOOR' | 'ZONE';
+  levelOrder: number;
+  address: string | null;
+  svgSourceUrl: string | null;
+  geom: GeoJsonMultiPolygon | null;
+  bbox: GeoBbox | null;
+  metadata: Record<string, unknown>;
+  isActive: boolean;
+  stats: OccupancyStats;
+  children: LocationTreeNode[];
+}
+
+export interface FloorFeatureProperties {
+  id: string;
+  locationId: string;
+  code: string;
+  name: string;
+  category: 'SPACE' | 'FACILITY' | 'EQUIPMENT';
+  subType: string | null;
+  status: 'AVAILABLE' | 'OCCUPIED' | 'MAINTENANCE' | 'RETIRED';
+  displayStatus: 'AVAILABLE' | 'OCCUPIED' | 'EXPIRING_SOON' | 'MAINTENANCE' | 'RETIRED' | 'INACTIVE';
+  areaSqm: number | null;
+  basePriceIdr: number;
+  svgPolygonId: string | null;
+  specs: Record<string, unknown>;
+  tenantId: string | null;
+  tenantName: string | null;
+  contractId: string | null;
+  contractNumber: string | null;
+  contractStartDate: string | null;
+  contractEndDate: string | null;
+  daysUntilExpiry: number | null;
+}
+
+export interface FloorGeoJsonFeature {
+  type: 'Feature';
+  id: string;
+  geometry: GeoJsonPolygon;
+  properties: FloorFeatureProperties;
+}
+
+export interface FloorGeoJsonResponse {
+  type: 'FeatureCollection';
+  floor: {
+    id: string;
+    code: string;
+    name: string;
+    levelOrder: number;
+    buildingId: string | null;
+    buildingCode: string | null;
+    buildingName: string | null;
+    svgSourceUrl: string | null;
+    bbox: GeoBbox | null;
+    geom: GeoJsonMultiPolygon | null;
+    stats: OccupancyStats;
+  };
+  features: FloorGeoJsonFeature[];
+}
+
+export interface AssetListItem {
+  id: string;
+  locationId: string;
+  locationCode: string;
+  locationName: string;
+  locationType: 'SITE' | 'BUILDING' | 'FLOOR' | 'ZONE';
+  buildingId: string | null;
+  buildingCode: string | null;
+  buildingName: string | null;
+  code: string;
+  name: string;
+  category: 'SPACE' | 'FACILITY' | 'EQUIPMENT';
+  subType: string | null;
+  status: 'AVAILABLE' | 'OCCUPIED' | 'MAINTENANCE' | 'RETIRED';
+  displayStatus: 'AVAILABLE' | 'OCCUPIED' | 'EXPIRING_SOON' | 'MAINTENANCE' | 'RETIRED' | 'INACTIVE';
+  areaSqm: number | null;
+  basePriceIdr: number;
+  svgPolygonId: string | null;
+  hasGeometry: boolean;
+  specs: Record<string, unknown>;
+  tenantName: string | null;
+  contractNumber: string | null;
+  contractEndDate: string | null;
+  daysUntilExpiry: number | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface AssetActivityItem {
+  id: string;
+  assetId: string;
+  activityType: string;
+  description: string;
+  performedBy: string | null;
+  performedByName: string | null;
+  performedAt: string;
+  metadata: Record<string, unknown>;
+}
+
+export interface AssetDetailResponse extends AssetListItem {
+  geom: GeoJsonPolygon | null;
+  bbox: GeoBbox | null;
+  activeContract: {
+    contractId: string;
+    contractNumber: string;
+    tenantId: string;
+    tenantName: string;
+    picName: string | null;
+    picPhone: string | null;
+    startDate: string;
+    endDate: string;
+    daysUntilExpiry: number;
+    agreedPriceIdr: number;
+    scheme: string;
+  } | null;
+  activities: AssetActivityItem[];
+}
+
+export interface SvgImportResponse {
+  floorId: string;
+  floorCode: string;
+  svgSourceUrl: string;
+  storageKey: string;
+  importedCount: number;
+  createdCount: number;
+  updatedCount: number;
+  totalAreaSqm: number;
+  utmEpsg: number | null;
+  assets: Array<{
+    id: string;
+    code: string;
+    name: string;
+    svgPolygonId: string;
+    areaSqm: number;
+    action: 'created' | 'updated';
+  }>;
+}
+
 export type CreateLocationInput = z.infer<typeof createLocationSchema>;
 export type CreateAssetInput = z.infer<typeof createAssetSchema>;
+export type UpdateAssetInput = z.infer<typeof updateAssetSchema>;
 export type CreateAssetActivityInput = z.infer<typeof createAssetActivitySchema>;
+export type CreateAssetActivityBody = z.infer<typeof createAssetActivityBodySchema>;
+export type AssetListQuery = z.infer<typeof assetListQuerySchema>;
 
 // ==========================================
 // 5. Tenants & Contracts (Strict LUNAS / TERMIN / DP Rules)
