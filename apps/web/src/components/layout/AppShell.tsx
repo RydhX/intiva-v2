@@ -191,7 +191,7 @@ export function AppShell({ children, fullBleed = false }: AppShellProps) {
         <div className="flex items-center justify-between rounded-md border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3 py-2">
           <div className="min-w-0">
             <div className="truncate text-[12px] font-medium text-[var(--text-primary)]">
-              GKP · Sudirman
+              PT INTI · Bandung
             </div>
             <div className="font-mono-data text-[11px] text-[var(--text-muted)]">
               SRID 4326 · PostGIS

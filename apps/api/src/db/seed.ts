@@ -1,6 +1,12 @@
 import 'dotenv/config';
+import { execFileSync } from 'node:child_process';
 import { createCipheriv, createHash } from 'node:crypto';
-import type { GeoJsonMultiPolygon, GeoJsonPolygon } from '@intiva/shared';
+import { existsSync, readFileSync } from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import type { GeoJsonMultiPolygon, GeoJsonPolygon, SvgViewBox } from '@intiva/shared';
+import { hashPassword } from '../lib/password.js';
+import { uploadSvgToMinio } from '../lib/storage.js';
 import { db, pool } from './index.js';
 import {
   assetActivities,
@@ -20,7 +26,13 @@ import {
   uploadRateLimits,
   users,
 } from './schema.js';
-import { hashPassword } from '../lib/password.js';
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+const REPO_ROOT = path.resolve(__dirname, '../../../..');
+const SEED_SPATIAL_DIR = path.join(REPO_ROOT, 'data', 'seed-spatial');
+const SHAPEFILE_PATH = path.join(SEED_SPATIAL_DIR, 'area', 'KawasanPusat_PTINTI_77.shp');
+const GKP_SVG_DIR = path.join(SEED_SPATIAL_DIR, 'gkp');
 
 // Deterministic UUID constants so repeated seed runs produce identical IDs
 const IDS = {
@@ -35,20 +47,13 @@ const IDS = {
     floor1: '20000000-0000-4000-8000-000000000003',
     floor2: '20000000-0000-4000-8000-000000000004',
     floor3: '20000000-0000-4000-8000-000000000005',
+    floor11: '20000000-0000-4000-8000-000000000006',
+    buildingGdB1: '20000000-0000-4000-8000-000000000010',
+    buildingGdB2: '20000000-0000-4000-8000-000000000011',
+    floorGdB1L1: '20000000-0000-4000-8000-000000000012',
+    floorGdB2L1: '20000000-0000-4000-8000-000000000013',
   },
   assets: {
-    l1_01: '30000000-0000-4000-8000-000000000101',
-    l1_02: '30000000-0000-4000-8000-000000000102',
-    l1_03: '30000000-0000-4000-8000-000000000103',
-    l1_04: '30000000-0000-4000-8000-000000000104',
-    l2_01: '30000000-0000-4000-8000-000000000201',
-    l2_02: '30000000-0000-4000-8000-000000000202',
-    l2_03: '30000000-0000-4000-8000-000000000203',
-    l2_04: '30000000-0000-4000-8000-000000000204',
-    l3_01: '30000000-0000-4000-8000-000000000301',
-    l3_02: '30000000-0000-4000-8000-000000000302',
-    l3_03: '30000000-0000-4000-8000-000000000303',
-    l3_04: '30000000-0000-4000-8000-000000000304',
     facHvac01: '30000000-0000-4000-8000-000000000901',
     facGen01: '30000000-0000-4000-8000-000000000902',
     facHvac02: '30000000-0000-4000-8000-000000000903',
@@ -86,36 +91,179 @@ const IDS = {
   },
 } as const;
 
-function makeRectPolygon(
-  minLon: number,
-  minLat: number,
-  maxLon: number,
-  maxLat: number,
-): GeoJsonPolygon {
+interface ParsedShapefileResult {
+  type: 'FeatureCollection';
+  features: Array<{
+    type: 'Feature';
+    id: string;
+    geometry: GeoJsonPolygon | GeoJsonMultiPolygon;
+    properties: Record<string, unknown> & {
+      nama_gedun?: string;
+      area_sqm: number;
+      utm_epsg: number;
+      feature_index: number;
+    };
+  }>;
+  metadata: {
+    srid: number;
+    source_crs: string;
+    utm_epsg: number;
+    feature_count: number;
+    total_area_sqm: number;
+    bbox: [number, number, number, number];
+  };
+}
+
+interface ParsedSvgResult {
+  viewBox: SvgViewBox;
+  sanitizedSvg: string;
+  detectedUnits: Array<{
+    svgPolygonId: string;
+    label: string;
+    elementTag: string;
+    relativeAreaRatio: number;
+  }>;
+}
+
+function deterministicUuid(seedKey: string): string {
+  const hex = createHash('sha256').update(`intiva-v2:${seedKey}`).digest('hex');
+  return [
+    hex.slice(0, 8),
+    hex.slice(8, 12),
+    `4${hex.slice(13, 16)}`,
+    `8${hex.slice(17, 20)}`,
+    hex.slice(20, 32),
+  ].join('-');
+}
+
+function toMultiPolygon(geom: GeoJsonPolygon | GeoJsonMultiPolygon): GeoJsonMultiPolygon {
+  if (geom.type === 'MultiPolygon') return geom;
   return {
-    type: 'Polygon',
+    type: 'MultiPolygon',
+    coordinates: [geom.coordinates],
+  };
+}
+
+function makeBufferedSiteEnvelope(
+  bbox: [number, number, number, number],
+  padDeg = 0.00025,
+): GeoJsonMultiPolygon {
+  const [minLon, minLat, maxLon, maxLat] = bbox;
+  const x0 = Number((minLon - padDeg).toFixed(7));
+  const y0 = Number((minLat - padDeg).toFixed(7));
+  const x1 = Number((maxLon + padDeg).toFixed(7));
+  const y1 = Number((maxLat + padDeg).toFixed(7));
+  return {
+    type: 'MultiPolygon',
     coordinates: [
       [
-        [minLon, minLat],
-        [maxLon, minLat],
-        [maxLon, maxLat],
-        [minLon, maxLat],
-        [minLon, minLat],
+        [
+          [x0, y0],
+          [x1, y0],
+          [x1, y1],
+          [x0, y1],
+          [x0, y0],
+        ],
       ],
     ],
   };
 }
 
-function makeRectMultiPolygon(
-  minLon: number,
-  minLat: number,
-  maxLon: number,
-  maxLat: number,
-): GeoJsonMultiPolygon {
-  return {
-    type: 'MultiPolygon',
-    coordinates: [makeRectPolygon(minLon, minLat, maxLon, maxLat).coordinates],
-  };
+function resolveSpatialPython(): string {
+  const winVenv = path.join(REPO_ROOT, 'apps', 'spatial', '.venv', 'Scripts', 'python.exe');
+  if (existsSync(winVenv)) return winVenv;
+  const unixVenv = path.join(REPO_ROOT, 'apps', 'spatial', '.venv', 'bin', 'python');
+  if (existsSync(unixVenv)) return unixVenv;
+  return process.platform === 'win32' ? 'python' : 'python3';
+}
+
+async function parseShapefileViaSpatial(shpPath: string): Promise<ParsedShapefileResult> {
+  const spatialBaseUrl = (process.env.SPATIAL_SERVICE_URL ?? 'http://localhost:8000').replace(
+    /\/+$/,
+    '',
+  );
+
+  try {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 1500);
+    const res = await fetch(`${spatialBaseUrl}/spatial/parse-shapefile`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ shapefile_path: shpPath }),
+      signal: controller.signal,
+    });
+    clearTimeout(timer);
+    if (res.ok) {
+      return (await res.json()) as ParsedShapefileResult;
+    }
+  } catch {
+    // Fall back to direct Python invocation of apps/spatial module
+  }
+
+  const pythonBin = resolveSpatialPython();
+  const spatialDir = path.join(REPO_ROOT, 'apps', 'spatial');
+  const script = [
+    'import json, sys',
+    'from app.services.shapefile_parser import parse_shapefile_path',
+    'print(json.dumps(parse_shapefile_path(sys.argv[1])))',
+  ].join('; ');
+
+  const stdout = execFileSync(pythonBin, ['-c', script, shpPath], {
+    cwd: spatialDir,
+    encoding: 'utf8',
+    maxBuffer: 25 * 1024 * 1024,
+  });
+  return JSON.parse(stdout) as ParsedShapefileResult;
+}
+
+async function parseSvgViaSpatial(
+  svgPath: string,
+  buildingCode: string,
+  floorCode: string,
+): Promise<ParsedSvgResult> {
+  const svgContent = readFileSync(svgPath, 'utf8');
+  const spatialBaseUrl = (process.env.SPATIAL_SERVICE_URL ?? 'http://localhost:8000').replace(
+    /\/+$/,
+    '',
+  );
+
+  try {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 2500);
+    const res = await fetch(`${spatialBaseUrl}/spatial/parse-svg`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        svg_content: svgContent,
+        building_code: buildingCode,
+        floor_code: floorCode,
+      }),
+      signal: controller.signal,
+    });
+    clearTimeout(timer);
+    if (res.ok) {
+      return (await res.json()) as ParsedSvgResult;
+    }
+  } catch {
+    // Fall back to direct Python invocation of apps/spatial module
+  }
+
+  const pythonBin = resolveSpatialPython();
+  const spatialDir = path.join(REPO_ROOT, 'apps', 'spatial');
+  const script = [
+    'import json, sys',
+    'from pathlib import Path',
+    'from app.services.svg_parser import parse_architectural_svg',
+    'svg_xml = Path(sys.argv[1]).read_text(encoding="utf-8")',
+    'print(json.dumps(parse_architectural_svg(svg_xml, building_code=sys.argv[2], floor_code=sys.argv[3])))',
+  ].join('; ');
+
+  const stdout = execFileSync(pythonBin, ['-c', script, svgPath, buildingCode, floorCode], {
+    cwd: spatialDir,
+    encoding: 'utf8',
+    maxBuffer: 50 * 1024 * 1024,
+  });
+  return JSON.parse(stdout) as ParsedSvgResult;
 }
 
 function formatIsoDateOffset(daysOffset: number): string {
@@ -145,22 +293,222 @@ function encryptStagePayload(payload: Record<string, unknown>, ivSeed: string) {
   };
 }
 
-// Sudirman CBD, Jakarta Selatan WGS84 coordinates
-// Site boundary: ~120m x 90m; Building GKP footprint: ~66m x 44m strictly inside Site
-const SITE_GEOM = makeRectMultiPolygon(106.8222, -6.2093, 106.8234, -6.2085);
-const BUILDING_GKP_GEOM = makeRectMultiPolygon(106.8225, -6.2091, 106.8231, -6.2087);
+interface GkpFloorSeedSpec {
+  id: string;
+  code: string;
+  name: string;
+  levelOrder: number;
+  svgFilename: string;
+  usage: string;
+  targetFloorAreaSqm: number;
+  defaultSubType: string;
+  baseRatePerSqmIdr: number;
+}
 
-// 4 non-overlapping room polygons strictly inside BUILDING_GKP_GEOM
-// Outer wall buffer = 0.00002 deg; central corridor gap = 0.00004 deg
-const FLOOR_QUADRANTS = {
-  sw: makeRectPolygon(106.82252, -6.20908, 106.82278, -6.20892),
-  se: makeRectPolygon(106.82282, -6.20908, 106.82308, -6.20892),
-  nw: makeRectPolygon(106.82252, -6.20888, 106.82278, -6.20872),
-  ne: makeRectPolygon(106.82282, -6.20888, 106.82308, -6.20872),
-};
+const GKP_FLOOR_SPECS: GkpFloorSeedSpec[] = [
+  {
+    id: IDS.locations.floor1,
+    code: 'GKP-L1',
+    name: 'Lantai 1',
+    levelOrder: 1,
+    svgFilename: 'GKP_L1.svg',
+    usage: 'Lobby Utama & Area Komersial / Retail',
+    targetFloorAreaSqm: 580,
+    defaultSubType: 'RETAIL',
+    baseRatePerSqmIdr: 220_000,
+  },
+  {
+    id: IDS.locations.floor2,
+    code: 'GKP-L2',
+    name: 'Lantai 2',
+    levelOrder: 2,
+    svgFilename: 'GKP_L2.svg',
+    usage: 'Ruang Perkantoran & Unit Tenant Korporat',
+    targetFloorAreaSqm: 1180,
+    defaultSubType: 'OFFICE',
+    baseRatePerSqmIdr: 185_000,
+  },
+  {
+    id: IDS.locations.floor3,
+    code: 'GKP-L3',
+    name: 'Lantai 3',
+    levelOrder: 3,
+    svgFilename: 'GKP_L3.svg',
+    usage: 'Studio Operasional & Suite Eksekutif',
+    targetFloorAreaSqm: 1220,
+    defaultSubType: 'OFFICE',
+    baseRatePerSqmIdr: 175_000,
+  },
+  {
+    id: IDS.locations.floor11,
+    code: 'GKP-L11',
+    name: 'Lantai 11',
+    levelOrder: 11,
+    svgFilename: 'GKP_L11.svg',
+    usage: 'Executive Boardroom & Penthouse Suites',
+    targetFloorAreaSqm: 960,
+    defaultSubType: 'EXECUTIVE',
+    baseRatePerSqmIdr: 240_000,
+  },
+];
 
 async function seed() {
-  console.log('[db:seed] Starting deterministic INTIVA v2 database seed...');
+  console.log('[db:seed] Starting deterministic PT INTI Bandung spatial database seed...');
+
+  if (!existsSync(SHAPEFILE_PATH)) {
+    throw new Error(`Real PT INTI Bandung Shapefile not found at ${SHAPEFILE_PATH}`);
+  }
+
+  // 1. Parse real Bandung Shapefile via apps/spatial (geopandas EPSG:32748 -> EPSG:4326)
+  console.log('[db:seed] Parsing KawasanPusat_PTINTI_77.shp (EPSG:32748 -> EPSG:4326)...');
+  const shpFc = await parseShapefileViaSpatial(SHAPEFILE_PATH);
+  const siteGeom = makeBufferedSiteEnvelope(shpFc.metadata.bbox);
+
+  // Map real shapefile features to buildings cleanly (handling duplicate DBF 'Gd_B')
+  const buildingDefinitions = [
+    {
+      id: IDS.locations.buildingGkp,
+      code: 'GKP',
+      name: 'Gedung Kantor Pusat (Gd_A)',
+      address: 'Jl. Moch. Toha No. 77, Blok A, Bandung 40253',
+      grade: 'Grade A',
+      totalFloors: 4,
+    },
+    {
+      id: IDS.locations.buildingGdB1,
+      code: 'GD-B1',
+      name: 'Gedung Operasional B1 (Gd_B)',
+      address: 'Jl. Moch. Toha No. 77, Blok B Selatan, Bandung 40253',
+      grade: 'Industrial / Office',
+      totalFloors: 1,
+    },
+    {
+      id: IDS.locations.buildingGdB2,
+      code: 'GD-B2',
+      name: 'Gedung Penunjang B2 (Gd_B)',
+      address: 'Jl. Moch. Toha No. 77, Blok B Timur, Bandung 40253',
+      grade: 'Support Wing',
+      totalFloors: 1,
+    },
+  ];
+
+  // 2. Parse available real GKP SVG floorplans & upload sanitized SVGs to MinIO S3
+  const parsedFloors: Array<{
+    spec: GkpFloorSeedSpec;
+    svgSourceUrl: string | null;
+    parsed: ParsedSvgResult | null;
+  }> = [];
+
+  for (const spec of GKP_FLOOR_SPECS) {
+    const svgPath = path.join(GKP_SVG_DIR, spec.svgFilename);
+    if (existsSync(svgPath)) {
+      console.log(`[db:seed] Parsing & sanitizing ${spec.svgFilename}...`);
+      const parsed = await parseSvgViaSpatial(svgPath, 'GKP', spec.code);
+      const { svgSourceUrl } = await uploadSvgToMinio({
+        floorCode: spec.code,
+        filename: spec.svgFilename,
+        content: parsed.sanitizedSvg,
+        deterministicKey: `floorplans/${spec.code.toLowerCase()}/${spec.svgFilename.toLowerCase()}`,
+      });
+      parsedFloors.push({ spec, svgSourceUrl, parsed });
+    } else {
+      console.log(
+        `[db:seed] Note: ${spec.svgFilename} not found in data/seed-spatial/gkp/ — seeding ${spec.code} ready for SVG upload.`,
+      );
+      parsedFloors.push({ spec, svgSourceUrl: null, parsed: null });
+    }
+  }
+
+  // Build deterministic SPACE asset records matching exact SVG room IDs
+  interface SeedSpaceAsset {
+    id: string;
+    locationId: string;
+    code: string;
+    name: string;
+    subType: string;
+    status: 'AVAILABLE' | 'OCCUPIED' | 'MAINTENANCE' | 'RETIRED';
+    areaSqm: string;
+    basePriceIdr: number;
+    svgPolygonId: string;
+    specs: Record<string, unknown>;
+  }
+
+  const spaceAssets: SeedSpaceAsset[] = [];
+  const assetIdBySvgId = new Map<string, string>();
+
+  // Status & role overrides on real GKP room IDs
+  const occupiedSvgIds = new Set(['L1_R01', 'L2_R01', 'L2_R02', 'L2_R03', 'L3_R01', 'L3_R02']);
+  const maintenanceSvgIds = new Set(['L2_R05', 'L3_R10']);
+  const retiredSvgIds = new Set(['L2_R17', 'L3_R32']);
+
+  for (const { spec, parsed } of parsedFloors) {
+    if (!parsed) continue;
+    for (const unit of parsed.detectedUnits) {
+      const svgId = unit.svgPolygonId;
+      const roomSuffix = svgId.replace(/^L\d+[_-]?/i, '').toUpperCase();
+      const assetCode = `${spec.code}-${roomSuffix}`;
+      // Preserve well-known ID for L1_R01 so API tests remain clean
+      const assetId =
+        svgId === 'L1_R01'
+          ? '30000000-0000-4000-8000-000000000101'
+          : deterministicUuid(`asset:${assetCode}`);
+      assetIdBySvgId.set(svgId, assetId);
+
+      const computedArea = Math.max(
+        18,
+        Math.round(spec.targetFloorAreaSqm * unit.relativeAreaRatio * 100) / 100,
+      );
+      const computedMonthlyRate =
+        Math.round((computedArea * spec.baseRatePerSqmIdr) / 500_000) * 500_000;
+
+      let status: SeedSpaceAsset['status'] = 'AVAILABLE';
+      if (occupiedSvgIds.has(svgId)) status = 'OCCUPIED';
+      else if (maintenanceSvgIds.has(svgId)) status = 'MAINTENANCE';
+      else if (retiredSvgIds.has(svgId)) status = 'RETIRED';
+
+      const readableName =
+        spec.levelOrder === 1
+          ? `Unit Komersial ${svgId.replace('_', ' ')}`
+          : spec.levelOrder === 2
+            ? `Suite Kantor ${svgId.replace('_', ' ')}`
+            : `Ruang Operasional ${svgId.replace('_', ' ')}`;
+
+      spaceAssets.push({
+        id: assetId,
+        locationId: spec.id,
+        code: assetCode,
+        name: readableName,
+        subType: spec.defaultSubType,
+        status,
+        areaSqm: computedArea.toFixed(2),
+        basePriceIdr: Math.max(8_000_000, computedMonthlyRate),
+        svgPolygonId: svgId,
+        specs: {
+          ceilingHeightM: spec.levelOrder === 1 ? 4.2 : 3.2,
+          powerCapacityKva: spec.levelOrder === 1 ? 23 : 16.5,
+          fiberReady: true,
+          svgElementTag: unit.elementTag,
+          relativeAreaRatio: unit.relativeAreaRatio,
+          ...(maintenanceSvgIds.has(svgId)
+            ? { maintenanceReason: 'Peremajaan ducting AC & panel kelistrikan' }
+            : {}),
+          ...(retiredSvgIds.has(svgId)
+            ? { retiredReason: 'Dialihfungsikan menjadi ruang utilitas & arsip internal gedung' }
+            : {}),
+        },
+      });
+    }
+  }
+
+  const l1R01Id = assetIdBySvgId.get('L1_R01')!;
+  const l2R01Id = assetIdBySvgId.get('L2_R01')!;
+  const l2R02Id = assetIdBySvgId.get('L2_R02')!;
+  const l2R03Id = assetIdBySvgId.get('L2_R03')!;
+  const l2R04Id = assetIdBySvgId.get('L2_R04')!;
+  const l2R05Id = assetIdBySvgId.get('L2_R05')!;
+  const l3R01Id = assetIdBySvgId.get('L3_R01')!;
+  const l3R02Id = assetIdBySvgId.get('L3_R02')!;
+  const l3R03Id = assetIdBySvgId.get('L3_R03')!;
 
   await db.transaction(async (tx) => {
     // Clear existing data in strict foreign-key order for 100% deterministic re-runs
@@ -181,7 +529,7 @@ async function seed() {
     await tx.delete(users);
     await tx.delete(tenants);
 
-    // 1. Tenants (4 realistic Indonesian commercial tenants)
+    // 1. Tenants (4 realistic Bandung / Indonesian commercial tenants)
     await tx.insert(tenants).values([
       {
         id: IDS.tenants.nusantara,
@@ -190,8 +538,8 @@ async function seed() {
         picName: 'Andi Wijaya',
         picEmail: 'andi.wijaya@nusantaratech.co.id',
         picPhone: '+62-811-2201-8840',
-        npwp: '01.345.678.9-012.000',
-        address: 'Jl. Jenderal Sudirman Kav. 52-53, Jakarta Selatan 12190',
+        npwp: '01.345.678.9-423.000',
+        address: 'Jl. Moch. Toha No. 77, Gedung GKP Lt. 2, Bandung 40253',
       },
       {
         id: IDS.tenants.kopiSenja,
@@ -200,8 +548,8 @@ async function seed() {
         picName: 'Rina Kusuma',
         picEmail: 'rina@kopisenja.id',
         picPhone: '+62-812-9044-3120',
-        npwp: '02.671.443.2-015.000',
-        address: 'Jl. Senopati No. 48, Kebayoran Baru, Jakarta Selatan 12110',
+        npwp: '02.671.443.2-423.000',
+        address: 'Jl. Braga No. 48, Sumur Bandung, Bandung 40111',
       },
       {
         id: IDS.tenants.ciptaKarya,
@@ -220,8 +568,8 @@ async function seed() {
         picName: 'Dewi Kartika',
         picEmail: 'dewi.kartika@finansa.co.id',
         picPhone: '+62-815-7812-4409',
-        npwp: '01.994.210.7-021.000',
-        address: 'Jl. HR Rasuna Said Blok X-5, Kuningan, Jakarta Selatan 12950',
+        npwp: '01.994.210.7-423.000',
+        address: 'Jl. Ir. H. Juanda No. 88, Dago, Bandung 40132',
       },
     ]);
 
@@ -256,264 +604,140 @@ async function seed() {
       },
     ]);
 
-    // 3. Spatial Hierarchy: 1 Site -> 1 Building (GKP) -> 3 Floors
+    // 3. Real Bandung Spatial Hierarchy from KawasanPusat_PTINTI_77.shp
+    const buildingRows = shpFc.features.map((feat, idx) => {
+      const def = buildingDefinitions[idx] ?? {
+        id: deterministicUuid(`building:${idx}`),
+        code: `BLDG-${idx + 1}`,
+        name: String(feat.properties.nama_gedun ?? `Gedung ${idx + 1}`),
+        address: 'Jl. Moch. Toha No. 77, Bandung 40253',
+        grade: 'Standard',
+        totalFloors: 1,
+      };
+      return {
+        id: def.id,
+        parentId: IDS.locations.site,
+        code: def.code,
+        name: def.name,
+        type: 'BUILDING' as const,
+        levelOrder: idx,
+        address: def.address,
+        svgSourceUrl: null,
+        geom: toMultiPolygon(feat.geometry),
+        metadata: {
+          sourceName: feat.properties.nama_gedun ?? def.code,
+          footprintAreaSqm: feat.properties.area_sqm,
+          utmEpsg: feat.properties.utm_epsg,
+          grade: def.grade,
+          totalFloors: def.totalFloors,
+          shapefileSource: 'KawasanPusat_PTINTI_77.shp',
+        },
+        isActive: true,
+      };
+    });
+
+    const gkpFloorRows = parsedFloors.map(({ spec, svgSourceUrl, parsed }) => ({
+      id: spec.id,
+      parentId: IDS.locations.buildingGkp,
+      code: spec.code,
+      name: spec.name,
+      type: 'FLOOR' as const,
+      levelOrder: spec.levelOrder,
+      address: null,
+      svgSourceUrl,
+      geom: null,
+      metadata: {
+        usage: spec.usage,
+        netLeasableAreaSqm: spec.targetFloorAreaSqm,
+        ...(parsed
+          ? {
+              viewBox: parsed.viewBox,
+              svgUnitCount: parsed.detectedUnits.length,
+              svgSourceFile: spec.svgFilename,
+            }
+          : { awaitingSvgUpload: true }),
+      },
+      isActive: true,
+    }));
+
+    const otherBuildingFloorRows = [
+      {
+        id: IDS.locations.floorGdB1L1,
+        parentId: IDS.locations.buildingGdB1,
+        code: 'GD-B1-L1',
+        name: 'Lantai 1',
+        type: 'FLOOR' as const,
+        levelOrder: 1,
+        address: null,
+        svgSourceUrl: null,
+        geom: null,
+        metadata: {
+          usage: 'Area Operasional & Produksi',
+          netLeasableAreaSqm: 1100,
+          awaitingSvgUpload: true,
+        },
+        isActive: true,
+      },
+      {
+        id: IDS.locations.floorGdB2L1,
+        parentId: IDS.locations.buildingGdB2,
+        code: 'GD-B2-L1',
+        name: 'Lantai 1',
+        type: 'FLOOR' as const,
+        levelOrder: 1,
+        address: null,
+        svgSourceUrl: null,
+        geom: null,
+        metadata: {
+          usage: 'Fasilitas Penunjang & Logistik',
+          netLeasableAreaSqm: 500,
+          awaitingSvgUpload: true,
+        },
+        isActive: true,
+      },
+    ];
+
     await tx.insert(locations).values([
       {
         id: IDS.locations.site,
         parentId: null,
-        code: 'SITE-JKT-01',
-        name: 'Kawasan Bisnis Sudirman',
+        code: 'SITE-BDG-INTI',
+        name: 'Kawasan Pusat PT INTI — Bandung',
         type: 'SITE',
         levelOrder: 0,
-        address: 'Jl. Jenderal Sudirman Kav. 52-53, Senayan, Jakarta Selatan 12190',
-        geom: SITE_GEOM,
-        metadata: { city: 'Jakarta Selatan', zoning: 'Commercial CBD', totalLandSqm: 10800 },
-        isActive: true,
-      },
-      {
-        id: IDS.locations.buildingGkp,
-        parentId: IDS.locations.site,
-        code: 'GKP',
-        name: 'Gedung Kantor Pusat',
-        type: 'BUILDING',
-        levelOrder: 0,
-        address: 'Jl. Jenderal Sudirman Kav. 52, Jakarta Selatan 12190',
-        geom: BUILDING_GKP_GEOM,
+        address: 'Jl. Moch. Toha No. 77, Cigereleng, Regol, Kota Bandung 40253',
+        svgSourceUrl: null,
+        geom: siteGeom,
         metadata: {
-          grade: 'Grade A',
-          yearBuilt: 2021,
-          totalFloors: 3,
-          grossFloorAreaSqm: 2850,
+          city: 'Bandung',
+          province: 'Jawa Barat',
+          zoning: 'Kawasan Industri & Perkantoran BUMN',
+          sourceCrs: shpFc.metadata.source_crs,
+          totalBuildingFootprintSqm: shpFc.metadata.total_area_sqm,
         },
         isActive: true,
       },
-      {
-        id: IDS.locations.floor1,
-        parentId: IDS.locations.buildingGkp,
-        code: 'GKP-L1',
-        name: 'Lantai 1',
-        type: 'FLOOR',
-        levelOrder: 1,
-        svgSourceUrl: 's3://intiva-assets/floorplans/gkp-l1.svg',
-        geom: BUILDING_GKP_GEOM,
-        metadata: { usage: 'Lobby & Retail Commercial', netLeasableAreaSqm: 445.5 },
-        isActive: true,
-      },
-      {
-        id: IDS.locations.floor2,
-        parentId: IDS.locations.buildingGkp,
-        code: 'GKP-L2',
-        name: 'Lantai 2',
-        type: 'FLOOR',
-        levelOrder: 2,
-        svgSourceUrl: 's3://intiva-assets/floorplans/gkp-l2.svg',
-        geom: BUILDING_GKP_GEOM,
-        metadata: { usage: 'Tech & Corporate Office Suites', netLeasableAreaSqm: 512.0 },
-        isActive: true,
-      },
-      {
-        id: IDS.locations.floor3,
-        parentId: IDS.locations.buildingGkp,
-        code: 'GKP-L3',
-        name: 'Lantai 3',
-        type: 'FLOOR',
-        levelOrder: 3,
-        svgSourceUrl: 's3://intiva-assets/floorplans/gkp-l3.svg',
-        geom: BUILDING_GKP_GEOM,
-        metadata: { usage: 'Executive & Studio Suites', netLeasableAreaSqm: 486.0 },
-        isActive: true,
-      },
+      ...buildingRows,
+      ...gkpFloorRows,
+      ...otherBuildingFloorRows,
     ]);
 
-    // 4. Polymorphic Assets: 12 SPACE assets (4 per floor) + 3 FACILITY assets
+    // 4. Polymorphic Assets: Real SVG SPACE units + 3 FACILITY assets
     await tx.insert(assets).values([
-      // --- Lantai 1 (Retail / Commercial) ---
-      {
-        id: IDS.assets.l1_01,
-        locationId: IDS.locations.floor1,
-        code: 'GKP-L1-01',
-        name: 'Unit Retail Lobby Barat',
-        category: 'SPACE',
-        subType: 'RETAIL',
-        status: 'OCCUPIED', // Allocated to CTR-002 (expiring within 15 days -> EXPIRING_SOON)
-        areaSqm: '98.50',
-        basePriceIdr: 36_000_000,
-        svgPolygonId: 'poly_gkp_l1_01',
-        geom: FLOOR_QUADRANTS.sw,
-        specs: {
-          ceilingHeightM: 4.2,
-          powerCapacityKva: 16.5,
-          waterDrainage: true,
-          frontage: 'Main Lobby Glass Facade',
-        },
-      },
-      {
-        id: IDS.assets.l1_02,
-        locationId: IDS.locations.floor1,
-        code: 'GKP-L1-02',
-        name: 'Unit Retail Lobby Timur',
-        category: 'SPACE',
-        subType: 'RETAIL',
-        status: 'AVAILABLE',
-        areaSqm: '112.00',
-        basePriceIdr: 42_000_000,
-        svgPolygonId: 'poly_gkp_l1_02',
-        geom: FLOOR_QUADRANTS.se,
-        specs: {
-          ceilingHeightM: 4.2,
-          powerCapacityKva: 23,
-          waterDrainage: true,
-          frontage: 'Sudirman Pedestrian Plaza',
-        },
-      },
-      {
-        id: IDS.assets.l1_03,
-        locationId: IDS.locations.floor1,
-        code: 'GKP-L1-03',
-        name: 'Ruang Layanan & Galeri Utara',
-        category: 'SPACE',
-        subType: 'RETAIL',
-        status: 'AVAILABLE',
-        areaSqm: '120.00',
-        basePriceIdr: 38_500_000,
-        svgPolygonId: 'poly_gkp_l1_03',
-        geom: FLOOR_QUADRANTS.nw,
-        specs: { ceilingHeightM: 3.8, powerCapacityKva: 16.5, acZone: 'Z-L1-N' },
-      },
-      {
-        id: IDS.assets.l1_04,
-        locationId: IDS.locations.floor1,
-        code: 'GKP-L1-04',
-        name: 'Unit Komersial Timur Laut',
-        category: 'SPACE',
-        subType: 'RETAIL',
-        status: 'MAINTENANCE',
-        areaSqm: '115.00',
-        basePriceIdr: 37_000_000,
-        svgPolygonId: 'poly_gkp_l1_04',
-        geom: FLOOR_QUADRANTS.ne,
-        specs: {
-          ceilingHeightM: 3.8,
-          powerCapacityKva: 16.5,
-          maintenanceReason: 'Flooring & MEP panel upgrade',
-        },
-      },
-
-      // --- Lantai 2 (Office Suites) ---
-      {
-        id: IDS.assets.l2_01,
-        locationId: IDS.locations.floor2,
-        code: 'GKP-L2-01',
-        name: 'Suite Kantor 201 (Barat Daya)',
-        category: 'SPACE',
-        subType: 'OFFICE',
-        status: 'OCCUPIED', // Allocated to CTR-001
-        areaSqm: '132.50',
-        basePriceIdr: 45_000_000,
-        svgPolygonId: 'poly_gkp_l2_01',
-        geom: FLOOR_QUADRANTS.sw,
-        specs: { ceilingHeightM: 3.2, powerCapacityKva: 23, fiberReady: true, acZone: 'Z-L2-SW' },
-      },
-      {
-        id: IDS.assets.l2_02,
-        locationId: IDS.locations.floor2,
-        code: 'GKP-L2-02',
-        name: 'Suite Kantor 202 (Tenggara)',
-        category: 'SPACE',
-        subType: 'OFFICE',
-        status: 'OCCUPIED', // Allocated to CTR-001
-        areaSqm: '128.00',
-        basePriceIdr: 44_000_000,
-        svgPolygonId: 'poly_gkp_l2_02',
-        geom: FLOOR_QUADRANTS.se,
-        specs: { ceilingHeightM: 3.2, powerCapacityKva: 23, fiberReady: true, acZone: 'Z-L2-SE' },
-      },
-      {
-        id: IDS.assets.l2_03,
-        locationId: IDS.locations.floor2,
-        code: 'GKP-L2-03',
-        name: 'Suite Kantor 203 (Barat Laut)',
-        category: 'SPACE',
-        subType: 'OFFICE',
-        status: 'AVAILABLE', // Requested in INQUIRY application
-        areaSqm: '124.50',
-        basePriceIdr: 43_000_000,
-        svgPolygonId: 'poly_gkp_l2_03',
-        geom: FLOOR_QUADRANTS.nw,
-        specs: { ceilingHeightM: 3.2, powerCapacityKva: 16.5, fiberReady: true, acZone: 'Z-L2-NW' },
-      },
-      {
-        id: IDS.assets.l2_04,
-        locationId: IDS.locations.floor2,
-        code: 'GKP-L2-04',
-        name: 'Suite Kantor 204 (Timur Laut)',
-        category: 'SPACE',
-        subType: 'OFFICE',
-        status: 'AVAILABLE',
-        areaSqm: '127.00',
-        basePriceIdr: 43_500_000,
-        svgPolygonId: 'poly_gkp_l2_04',
-        geom: FLOOR_QUADRANTS.ne,
-        specs: { ceilingHeightM: 3.2, powerCapacityKva: 16.5, fiberReady: true, acZone: 'Z-L2-NE' },
-      },
-
-      // --- Lantai 3 (Executive & Studio Suites) ---
-      {
-        id: IDS.assets.l3_01,
-        locationId: IDS.locations.floor3,
-        code: 'GKP-L3-01',
-        name: 'Studio Arsitektur 301',
-        category: 'SPACE',
-        subType: 'OFFICE',
-        status: 'OCCUPIED', // Allocated to CTR-003
-        areaSqm: '140.00',
-        basePriceIdr: 52_000_000,
-        svgPolygonId: 'poly_gkp_l3_01',
-        geom: FLOOR_QUADRANTS.sw,
-        specs: { ceilingHeightM: 3.5, naturalLight: 'Dual-aspect corner', fiberReady: true },
-      },
-      {
-        id: IDS.assets.l3_02,
-        locationId: IDS.locations.floor3,
-        code: 'GKP-L3-02',
-        name: 'Suite Eksekutif 302',
-        category: 'SPACE',
-        subType: 'OFFICE',
-        status: 'AVAILABLE', // Linked to DRAFT CTR-004 (is_active_allocation = false)
-        areaSqm: '126.00',
-        basePriceIdr: 48_000_000,
-        svgPolygonId: 'poly_gkp_l3_02',
-        geom: FLOOR_QUADRANTS.se,
-        specs: { ceilingHeightM: 3.5, meetingRoomBuiltIn: true, fiberReady: true },
-      },
-      {
-        id: IDS.assets.l3_03,
-        locationId: IDS.locations.floor3,
-        code: 'GKP-L3-03',
-        name: 'Suite Eksekutif 303',
-        category: 'SPACE',
-        subType: 'OFFICE',
-        status: 'AVAILABLE',
-        areaSqm: '118.00',
-        basePriceIdr: 45_000_000,
-        svgPolygonId: 'poly_gkp_l3_03',
-        geom: FLOOR_QUADRANTS.nw,
-        specs: { ceilingHeightM: 3.5, fiberReady: true, acZone: 'Z-L3-NW' },
-      },
-      {
-        id: IDS.assets.l3_04,
-        locationId: IDS.locations.floor3,
-        code: 'GKP-L3-04',
-        name: 'Ruang Arsip & Cadangan 304',
-        category: 'SPACE',
-        subType: 'OFFICE',
-        status: 'RETIRED',
-        areaSqm: '102.00',
-        basePriceIdr: 32_000_000,
-        svgPolygonId: 'poly_gkp_l3_04',
-        geom: FLOOR_QUADRANTS.ne,
-        specs: { ceilingHeightM: 3.2, retiredReason: 'Converted to building server & archive core' },
-      },
+      ...spaceAssets.map((sa) => ({
+        id: sa.id,
+        locationId: sa.locationId,
+        code: sa.code,
+        name: sa.name,
+        category: 'SPACE' as const,
+        subType: sa.subType,
+        status: sa.status,
+        areaSqm: sa.areaSqm,
+        basePriceIdr: sa.basePriceIdr,
+        svgPolygonId: sa.svgPolygonId,
+        geom: null,
+        specs: sa.specs,
+      })),
 
       // --- 3 FACILITY Assets (Polymorphism proof: HVAC & Genset) ---
       {
@@ -533,7 +757,7 @@ async function seed() {
           model: 'YVAA-0250',
           coolingCapacityTr: 250,
           refrigerant: 'R-134a',
-          serialNumber: 'YK-2021-88412',
+          serialNumber: 'YK-BDG-2021-88412',
           maintenanceIntervalDays: 90,
         },
       },
@@ -562,7 +786,7 @@ async function seed() {
         id: IDS.assets.facHvac02,
         locationId: IDS.locations.floor2,
         code: 'GKP-FAC-HVAC-02',
-        name: 'Air Handling Unit (AHU) Lantai 2',
+        name: 'Air Handling Unit (AHU) GKP Lantai 2',
         category: 'FACILITY',
         subType: 'HVAC',
         status: 'MAINTENANCE',
@@ -584,22 +808,22 @@ async function seed() {
     await tx.insert(tenantContracts).values([
       {
         id: IDS.contracts.ctr001,
-        contractNumber: 'CTR/GKP/2026/001',
+        contractNumber: 'CTR/GKP-BDG/2026/001',
         tenantId: IDS.tenants.nusantara,
         startDate: formatIsoDateOffset(-180),
         endDate: formatIsoDateOffset(185),
-        totalValueIdr: 1_068_000_000,
+        totalValueIdr: 720_000_000,
         scheme: 'TERMIN',
         installmentCount: 4,
         dpPercentage: '0.00',
         utilitiesIncluded: false,
         status: 'ACTIVE',
-        notes: 'Sewa 2 unit kantor Lantai 2 (GKP-L2-01 & GKP-L2-02) pembayaran 4 termin triwulan.',
+        notes: 'Sewa 3 suite kantor GKP Lantai 2 (L2_R01, L2_R02, L2_R03) pembayaran 4 termin.',
         createdBy: IDS.users.internal,
       },
       {
         id: IDS.contracts.ctr002Expiring,
-        contractNumber: 'CTR/GKP/2026/002',
+        contractNumber: 'CTR/GKP-BDG/2026/002',
         tenantId: IDS.tenants.kopiSenja,
         startDate: formatIsoDateOffset(-353),
         endDate: formatIsoDateOffset(12), // Expiring within 15 days -> triggers EXPIRING_SOON
@@ -609,37 +833,37 @@ async function seed() {
         dpPercentage: '0.00',
         utilitiesIncluded: true,
         status: 'ACTIVE',
-        notes: 'Kontrak retail lobby barat lunas di muka. Segera jatuh tempo untuk perpanjangan.',
+        notes: 'Kontrak area komersial GKP Lantai 1 (L1_R01) lunas di muka. Segera jatuh tempo.',
         createdBy: IDS.users.internal,
       },
       {
         id: IDS.contracts.ctr003Dp,
-        contractNumber: 'CTR/GKP/2026/003',
+        contractNumber: 'CTR/GKP-BDG/2026/003',
         tenantId: IDS.tenants.ciptaKarya,
         startDate: formatIsoDateOffset(-90),
         endDate: formatIsoDateOffset(275),
-        totalValueIdr: 624_000_000,
+        totalValueIdr: 480_000_000,
         scheme: 'DP',
         installmentCount: 3,
         dpPercentage: '30.00',
         utilitiesIncluded: false,
         status: 'ACTIVE',
-        notes: 'Studio Lantai 3 dengan skema DP 30% dan 3 kali angsuran pelunasan.',
+        notes: 'Studio GKP Lantai 3 (L3_R01 & L3_R02) dengan skema DP 30% dan 3 kali angsuran.',
         createdBy: IDS.users.admin,
       },
       {
         id: IDS.contracts.ctr004Draft,
-        contractNumber: 'CTR/GKP/2026/004',
+        contractNumber: 'CTR/GKP-BDG/2026/004',
         tenantId: IDS.tenants.finansa,
         startDate: formatIsoDateOffset(15),
         endDate: formatIsoDateOffset(380),
-        totalValueIdr: 576_000_000,
+        totalValueIdr: 264_000_000,
         scheme: 'TERMIN',
         installmentCount: 6,
         dpPercentage: '0.00',
         utilitiesIncluded: false,
         status: 'DRAFT',
-        notes: 'Draft perjanjian sewa Suite Eksekutif 302 menunggu tanda tangan direksi.',
+        notes: 'Draft perjanjian sewa unit GKP-L3-R03 menunggu tanda tangan direksi.',
         createdBy: IDS.users.internal,
       },
     ]);
@@ -648,32 +872,44 @@ async function seed() {
     await tx.insert(contractAssets).values([
       {
         contractId: IDS.contracts.ctr001,
-        assetId: IDS.assets.l2_01,
-        agreedPriceIdr: 540_000_000,
+        assetId: l2R01Id,
+        agreedPriceIdr: 240_000_000,
         isActiveAllocation: true,
       },
       {
         contractId: IDS.contracts.ctr001,
-        assetId: IDS.assets.l2_02,
-        agreedPriceIdr: 528_000_000,
+        assetId: l2R02Id,
+        agreedPriceIdr: 240_000_000,
+        isActiveAllocation: true,
+      },
+      {
+        contractId: IDS.contracts.ctr001,
+        assetId: l2R03Id,
+        agreedPriceIdr: 240_000_000,
         isActiveAllocation: true,
       },
       {
         contractId: IDS.contracts.ctr002Expiring,
-        assetId: IDS.assets.l1_01,
+        assetId: l1R01Id,
         agreedPriceIdr: 432_000_000,
         isActiveAllocation: true,
       },
       {
         contractId: IDS.contracts.ctr003Dp,
-        assetId: IDS.assets.l3_01,
-        agreedPriceIdr: 624_000_000,
+        assetId: l3R01Id,
+        agreedPriceIdr: 240_000_000,
+        isActiveAllocation: true,
+      },
+      {
+        contractId: IDS.contracts.ctr003Dp,
+        assetId: l3R02Id,
+        agreedPriceIdr: 240_000_000,
         isActiveAllocation: true,
       },
       {
         contractId: IDS.contracts.ctr004Draft,
-        assetId: IDS.assets.l3_02,
-        agreedPriceIdr: 576_000_000,
+        assetId: l3R03Id,
+        agreedPriceIdr: 264_000_000,
         isActiveAllocation: false,
       },
     ]);
@@ -682,7 +918,7 @@ async function seed() {
     await tx.insert(invoices).values([
       {
         id: IDS.invoices.inv001,
-        invoiceNumber: 'INV/GKP/2026/0001',
+        invoiceNumber: 'INV/GKP-BDG/2026/0001',
         contractId: IDS.contracts.ctr002Expiring,
         tenantId: IDS.tenants.kopiSenja,
         installmentNo: 1,
@@ -696,57 +932,57 @@ async function seed() {
       },
       {
         id: IDS.invoices.inv002,
-        invoiceNumber: 'INV/GKP/2026/0002',
+        invoiceNumber: 'INV/GKP-BDG/2026/0002',
         contractId: IDS.contracts.ctr001,
         tenantId: IDS.tenants.nusantara,
         installmentNo: 1,
         issueDate: formatIsoDateOffset(-180),
         dueDate: formatIsoDateOffset(-166),
-        subtotalIdr: 267_000_000,
-        taxIdr: 29_370_000,
-        totalIdr: 296_370_000,
-        paidIdr: 296_370_000,
+        subtotalIdr: 180_000_000,
+        taxIdr: 19_800_000,
+        totalIdr: 199_800_000,
+        paidIdr: 199_800_000,
         status: 'PAID',
       },
       {
         id: IDS.invoices.inv003,
-        invoiceNumber: 'INV/GKP/2026/0003',
+        invoiceNumber: 'INV/GKP-BDG/2026/0003',
         contractId: IDS.contracts.ctr001,
         tenantId: IDS.tenants.nusantara,
         installmentNo: 2,
         issueDate: formatIsoDateOffset(-20),
         dueDate: formatIsoDateOffset(10),
-        subtotalIdr: 267_000_000,
-        taxIdr: 29_370_000,
-        totalIdr: 296_370_000,
-        paidIdr: 150_000_000,
+        subtotalIdr: 180_000_000,
+        taxIdr: 19_800_000,
+        totalIdr: 199_800_000,
+        paidIdr: 100_000_000,
         status: 'PARTIAL',
       },
       {
         id: IDS.invoices.inv004,
-        invoiceNumber: 'INV/GKP/2026/0004',
+        invoiceNumber: 'INV/GKP-BDG/2026/0004',
         contractId: IDS.contracts.ctr003Dp,
         tenantId: IDS.tenants.ciptaKarya,
         installmentNo: 1,
         issueDate: formatIsoDateOffset(-90),
         dueDate: formatIsoDateOffset(-76),
-        subtotalIdr: 187_200_000,
-        taxIdr: 20_592_000,
-        totalIdr: 207_792_000,
-        paidIdr: 207_792_000,
+        subtotalIdr: 144_000_000,
+        taxIdr: 15_840_000,
+        totalIdr: 159_840_000,
+        paidIdr: 159_840_000,
         status: 'PAID',
       },
       {
         id: IDS.invoices.inv005,
-        invoiceNumber: 'INV/GKP/2026/0005',
+        invoiceNumber: 'INV/GKP-BDG/2026/0005',
         contractId: IDS.contracts.ctr003Dp,
         tenantId: IDS.tenants.ciptaKarya,
         installmentNo: 2,
         issueDate: formatIsoDateOffset(-5),
         dueDate: formatIsoDateOffset(25),
-        subtotalIdr: 145_600_000,
-        taxIdr: 16_016_000,
-        totalIdr: 161_616_000,
+        subtotalIdr: 112_000_000,
+        taxIdr: 12_320_000,
+        totalIdr: 124_320_000,
         paidIdr: 0,
         status: 'ISSUED',
       },
@@ -755,38 +991,38 @@ async function seed() {
     await tx.insert(invoiceItems).values([
       {
         invoiceId: IDS.invoices.inv001,
-        description: 'Sewa Tahunan Unit Retail GKP-L1-01 (Lunas)',
+        description: 'Sewa Tahunan Unit Komersial GKP-L1-R01 (Lunas)',
         quantity: '1.00',
         unitPriceIdr: 432_000_000,
         amountIdr: 432_000_000,
       },
       {
         invoiceId: IDS.invoices.inv002,
-        description: 'Sewa Suite GKP-L2-01 & GKP-L2-02 — Termin 1/4',
+        description: 'Sewa Suite GKP-L2-R01..R03 — Termin 1/4',
         quantity: '1.00',
-        unitPriceIdr: 267_000_000,
-        amountIdr: 267_000_000,
+        unitPriceIdr: 180_000_000,
+        amountIdr: 180_000_000,
       },
       {
         invoiceId: IDS.invoices.inv003,
-        description: 'Sewa Suite GKP-L2-01 & GKP-L2-02 — Termin 2/4',
+        description: 'Sewa Suite GKP-L2-R01..R03 — Termin 2/4',
         quantity: '1.00',
-        unitPriceIdr: 267_000_000,
-        amountIdr: 267_000_000,
+        unitPriceIdr: 180_000_000,
+        amountIdr: 180_000_000,
       },
       {
         invoiceId: IDS.invoices.inv004,
-        description: 'Uang Muka (DP 30%) Studio GKP-L3-01',
+        description: 'Uang Muka (DP 30%) Studio GKP-L3-R01 & R02',
         quantity: '1.00',
-        unitPriceIdr: 187_200_000,
-        amountIdr: 187_200_000,
+        unitPriceIdr: 144_000_000,
+        amountIdr: 144_000_000,
       },
       {
         invoiceId: IDS.invoices.inv005,
-        description: 'Angsuran Pelunasan 1/3 Studio GKP-L3-01',
+        description: 'Angsuran Pelunasan 1/3 Studio GKP-L3-R01 & R02',
         quantity: '1.00',
-        unitPriceIdr: 145_600_000,
-        amountIdr: 145_600_000,
+        unitPriceIdr: 112_000_000,
+        amountIdr: 112_000_000,
       },
     ]);
 
@@ -805,7 +1041,7 @@ async function seed() {
       {
         id: IDS.payments.pay002,
         invoiceId: IDS.invoices.inv002,
-        amountIdr: 296_370_000,
+        amountIdr: 199_800_000,
         paymentDate: new Date(Date.now() - 172 * 86_400_000),
         paymentMethod: 'VA',
         referenceNo: 'MDR-VA-8890012445',
@@ -815,7 +1051,7 @@ async function seed() {
       {
         id: IDS.payments.pay003,
         invoiceId: IDS.invoices.inv003,
-        amountIdr: 150_000_000,
+        amountIdr: 100_000_000,
         paymentDate: new Date(Date.now() - 6 * 86_400_000),
         paymentMethod: 'BANK_TRANSFER',
         referenceNo: 'BNI-TRF-2026-441092',
@@ -825,7 +1061,7 @@ async function seed() {
       {
         id: IDS.payments.pay004,
         invoiceId: IDS.invoices.inv004,
-        amountIdr: 207_792_000,
+        amountIdr: 159_840_000,
         paymentDate: new Date(Date.now() - 82 * 86_400_000),
         paymentMethod: 'BANK_TRANSFER',
         referenceNo: 'BCA-TRF-2026-310944',
@@ -847,8 +1083,8 @@ async function seed() {
             {
               companyName: 'PT Nusantara Teknologi Digital',
               legalEntityType: 'PT',
-              npwp: '01.345.678.9-012.000',
-              expansionPurpose: 'Penambahan ruang tim engineering & produk (25 personel)',
+              npwp: '01.345.678.9-423.000',
+              expansionPurpose: 'Ekspansi ruang tim engineering di GKP Lantai 2 Bandung',
             },
             'intiva-seed-app001-stage1',
           ),
@@ -861,7 +1097,7 @@ async function seed() {
             'intiva-seed-app001-stage2',
           ),
         },
-        requestedAssetIds: [IDS.assets.l2_03],
+        requestedAssetIds: [l2R04Id],
         consentAcceptedAt: new Date(Date.now() - 3 * 86_400_000),
         submittedAt: new Date(Date.now() - 2 * 86_400_000),
         reviewedBy: null,
@@ -908,18 +1144,18 @@ async function seed() {
     // 10. Asset Activities & Audit Logs
     await tx.insert(assetActivities).values([
       {
-        assetId: IDS.assets.l1_04,
+        assetId: l2R05Id,
         activityType: 'MAINTENANCE',
-        description: 'Peremajaan panel kelistrikan dan penggantian lantai granit lobby timur laut.',
+        description: 'Peremajaan ducting AC dan panel kelistrikan unit GKP-L2-R05.',
         performedBy: IDS.users.internal,
-        metadata: { contractor: 'PT Teknik Mandiri', estimatedCompletionDays: 10 },
+        metadata: { contractor: 'PT Teknik Mandiri Bandung', estimatedCompletionDays: 10 },
       },
       {
         assetId: IDS.assets.facHvac02,
         activityType: 'MAINTENANCE',
-        description: 'Servis berkala AHU Lantai 2: pembersihan koil evaporator dan kalibrasi damper.',
+        description: 'Servis berkala AHU GKP Lantai 2: pembersihan koil evaporator dan kalibrasi damper.',
         performedBy: IDS.users.internal,
-        metadata: { workOrderNo: 'WO-GKP-2026-041' },
+        metadata: { workOrderNo: 'WO-GKP-BDG-2026-041' },
       },
       {
         assetId: IDS.assets.facGen01,
@@ -936,32 +1172,40 @@ async function seed() {
         entityId: IDS.contracts.ctr001,
         action: 'ACTIVATED',
         actorId: IDS.users.admin,
-        details: { contractNumber: 'CTR/GKP/2026/001', assetCodes: ['GKP-L2-01', 'GKP-L2-02'] },
+        details: {
+          contractNumber: 'CTR/GKP-BDG/2026/001',
+          assetCodes: ['GKP-L2-R01', 'GKP-L2-R02', 'GKP-L2-R03'],
+        },
       },
       {
         entityType: 'CONTRACT',
         entityId: IDS.contracts.ctr002Expiring,
         action: 'ACTIVATED',
         actorId: IDS.users.admin,
-        details: { contractNumber: 'CTR/GKP/2026/002', assetCodes: ['GKP-L1-01'] },
+        details: { contractNumber: 'CTR/GKP-BDG/2026/002', assetCodes: ['GKP-L1-R01'] },
       },
       {
         entityType: 'APPLICATION',
         entityId: IDS.applications.app001,
         action: 'SUBMITTED',
         actorId: IDS.users.client,
-        details: { requestedAssetCodes: ['GKP-L2-03'], status: 'INQUIRY' },
+        details: { requestedAssetCodes: ['GKP-L2-R04'], status: 'INQUIRY' },
       },
     ]);
   });
 
+  const seededFloorSummary = parsedFloors
+    .map((f) => `${f.spec.code}(${f.parsed ? f.parsed.detectedUnits.length : 0} units)`)
+    .join(', ');
+
   console.log('[db:seed] Seed completed deterministically:');
-  console.log('  - 3 users (admin@intiva.id, ops@intiva.id, client@nusantaratech.co.id)');
-  console.log('  - 5 locations (1 Site -> 1 Building GKP -> 3 Floors)');
-  console.log('  - 15 assets (12 SPACE polygons inside GKP footprint + 3 FACILITY HVAC/Genset)');
-  console.log('  - 4 tenants, 4 contracts (3 ACTIVE incl. 1 expiring in 12d, 1 DRAFT)');
-  console.log('  - 5 invoices, 5 invoice items, 4 payments');
-  console.log('  - 1 INQUIRY tenant application + 1 document + onboarding settings');
+  console.log('  - Site: Kawasan Pusat PT INTI — Bandung (EPSG:4326 from KawasanPusat_PTINTI_77.shp)');
+  console.log(
+    `  - Buildings: ${buildingDefinitions.slice(0, shpFc.features.length).map((b) => b.code).join(', ')} (${shpFc.features.length} real PostGIS footprints)`,
+  );
+  console.log(`  - GKP Floors: ${seededFloorSummary}`);
+  console.log(`  - Assets: ${spaceAssets.length} real SVG SPACE units + 3 FACILITY assets`);
+  console.log('  - Contracts: 3 ACTIVE (incl. L1_R01 expiring in 12d -> EXPIRING_SOON) + 1 DRAFT');
 }
 
 seed()

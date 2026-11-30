@@ -1,5 +1,7 @@
+import { existsSync, readFileSync } from 'node:fs';
 import {
   CreateBucketCommand,
+  GetObjectCommand,
   HeadBucketCommand,
   PutObjectCommand,
   S3Client,
@@ -37,25 +39,34 @@ export async function ensureBucketExists(): Promise<void> {
 export async function uploadSvgToMinio(params: {
   floorCode: string;
   filename: string;
-  content: Buffer | Uint8Array;
+  content: Buffer | Uint8Array | string;
+  deterministicKey?: string;
 }): Promise<{ storageKey: string; svgSourceUrl: string }> {
   await ensureBucketExists();
 
-  const safeFloor = params.floorCode.toLowerCase().replace(/[^a-z0-9_-]/g, '-');
-  const safeFilename = params.filename
-    .toLowerCase()
-    .replace(/[^a-z0-9._-]/g, '-')
-    .replace(/^-+/, '') || 'floorplan.svg';
+  let storageKey: string;
+  if (params.deterministicKey) {
+    storageKey = params.deterministicKey.replace(/^\/+/, '');
+  } else {
+    const safeFloor = params.floorCode.toLowerCase().replace(/[^a-z0-9_-]/g, '-');
+    const safeFilename =
+      params.filename
+        .toLowerCase()
+        .replace(/[^a-z0-9._-]/g, '-')
+        .replace(/^-+/, '') || 'floorplan.svg';
 
-  const timestamp = new Date().toISOString().replace(/[:.]/g, '-');
-  const storageKey = `floorplans/${safeFloor}/${timestamp}-${safeFilename}`;
+    const timestamp = new Date().toISOString().replace(/[:.]/g, '-');
+    storageKey = `floorplans/${safeFloor}/${timestamp}-${safeFilename}`;
+  }
+
+  const body = typeof params.content === 'string' ? Buffer.from(params.content, 'utf8') : params.content;
 
   await s3Client.send(
     new PutObjectCommand({
       Bucket: s3Bucket,
       Key: storageKey,
-      Body: params.content,
-      ContentType: 'image/svg+xml',
+      Body: body,
+      ContentType: 'image/svg+xml; charset=utf-8',
     }),
   );
 
@@ -63,4 +74,41 @@ export async function uploadSvgToMinio(params: {
     storageKey,
     svgSourceUrl: `s3://${s3Bucket}/${storageKey}`,
   };
+}
+
+export function parseS3Url(url: string): { bucket: string; key: string } | null {
+  const match = /^s3:\/\/([^/]+)\/(.+)$/.exec(url.trim());
+  if (!match || !match[1] || !match[2]) return null;
+  return { bucket: match[1], key: match[2] };
+}
+
+export async function getSvgFromStorage(svgSourceUrl: string | null): Promise<string | null> {
+  if (!svgSourceUrl || !svgSourceUrl.trim()) return null;
+
+  const s3Ref = parseS3Url(svgSourceUrl);
+  if (s3Ref) {
+    try {
+      const res = await s3Client.send(
+        new GetObjectCommand({
+          Bucket: s3Ref.bucket,
+          Key: s3Ref.key,
+        }),
+      );
+      if (!res.Body) return null;
+      return await res.Body.transformToString('utf8');
+    } catch {
+      return null;
+    }
+  }
+
+  if (svgSourceUrl.startsWith('file://')) {
+    const localPath = svgSourceUrl.replace(/^file:\/\//, '');
+    if (existsSync(localPath)) {
+      return readFileSync(localPath, 'utf8');
+    }
+  } else if (existsSync(svgSourceUrl)) {
+    return readFileSync(svgSourceUrl, 'utf8');
+  }
+
+  return null;
 }

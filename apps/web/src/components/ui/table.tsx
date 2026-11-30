@@ -49,7 +49,7 @@ export function TableHead({
   return (
     <th
       className={cn(
-        'h-9 px-4 align-middle type-micro-label whitespace-nowrap select-none',
+        'h-9 px-3 align-middle type-micro-label whitespace-nowrap select-none',
         className,
       )}
       {...props}
@@ -64,7 +64,7 @@ export function TableCell({
   return (
     <td
       className={cn(
-        'px-4 py-2.5 align-middle text-[13px] leading-5 text-[var(--text-primary)] tabular-nums',
+        'px-3 py-2 align-middle text-[13px] leading-5 text-[var(--text-primary)] tabular-nums',
         className,
       )}
       {...props}

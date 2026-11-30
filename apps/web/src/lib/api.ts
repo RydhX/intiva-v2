@@ -6,10 +6,9 @@ import type {
   CreateAssetActivityBody,
   CreateAssetInput,
   FloorGeoJsonResponse,
-  GeoBbox,
+  FloorplanResponse,
   LocationTreeNode,
   LoginInput,
-  SvgAnchorPoint,
   SvgImportResponse,
   UpdateAssetInput,
 } from '@intiva/shared';
@@ -109,6 +108,9 @@ export const api = {
   getLocationsTree() {
     return requestJson<{ tree: LocationTreeNode[] }>('/api/locations/tree');
   },
+  getFloorplan(floorId: string) {
+    return requestJson<FloorplanResponse>(`/api/spatial/floors/${floorId}/floorplan`);
+  },
   getFloorGeoJson(floorId: string) {
     return requestJson<FloorGeoJsonResponse>(`/api/spatial/floors/${floorId}/geojson`);
   },
@@ -116,20 +118,14 @@ export const api = {
     floorId: string,
     params: {
       file: File;
-      bbox?: GeoBbox;
-      anchors?: SvgAnchorPoint[];
+      replaceUnallocated?: boolean;
       defaultSubType?: string;
       defaultBasePriceIdr?: number;
     },
   ) {
     const form = new FormData();
     form.append('file', params.file);
-    if (params.bbox) {
-      form.append('bbox', JSON.stringify(params.bbox));
-    }
-    if (params.anchors && params.anchors.length >= 2) {
-      form.append('anchors', JSON.stringify(params.anchors));
-    }
+    form.append('replaceUnallocated', String(params.replaceUnallocated ?? true));
     if (params.defaultSubType) {
       form.append('defaultSubType', params.defaultSubType);
     }

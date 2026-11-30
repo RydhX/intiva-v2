@@ -134,7 +134,11 @@ export function AssetsDirectoryPage() {
   };
 
   const handleLocateOnMap = (asset: AssetListItem) => {
-    navigate(`/map?floorId=${asset.locationId}&assetId=${asset.id}`);
+    const params = new URLSearchParams();
+    if (asset.buildingId) params.set('buildingId', asset.buildingId);
+    params.set('floorId', asset.locationId);
+    params.set('assetId', asset.id);
+    navigate(`/map?${params.toString()}`);
   };
 
   const summary = data?.summary;
@@ -326,23 +330,22 @@ export function AssetsDirectoryPage() {
                   <TableCell className="font-mono-data font-semibold whitespace-nowrap">
                     {asset.code}
                   </TableCell>
-                  <TableCell className="max-w-[240px]">
+                  <TableCell className="max-w-[180px]">
                     <div className="truncate font-medium text-[var(--text-primary)]">
                       {asset.name}
                     </div>
                     {asset.subType && (
-                      <div className="font-mono-data text-[11px] text-[var(--text-muted)]">
+                      <div className="font-mono-data text-[10px] text-[var(--text-muted)]">
                         {asset.subType}
                       </div>
                     )}
                   </TableCell>
                   <TableCell className="whitespace-nowrap">
-                    <div className="flex items-center gap-1.5 text-[12px] text-[var(--text-secondary)]">
-                      <Building2 className="size-3.5 shrink-0 text-[var(--text-muted)]" />
+                    <div className="flex items-center gap-1 text-[12px] text-[var(--text-secondary)]">
+                      <Building2 className="size-3 shrink-0 text-[var(--text-muted)]" />
                       <span className="font-mono-data text-[11px] font-medium text-[var(--text-primary)]">
                         {asset.locationCode}
                       </span>
-                      <span className="text-[var(--text-muted)]">{asset.locationName}</span>
                     </div>
                   </TableCell>
                   <TableCell>

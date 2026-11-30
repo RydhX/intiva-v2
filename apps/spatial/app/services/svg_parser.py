@@ -1,11 +1,14 @@
 """
-INTIVA v2 — Architectural SVG Floorplan to Georeferenced WGS84 GeoJSON Pipeline.
+INTIVA v2 — Architectural Non-Georeferenced SVG Floorplan Parser & Sanitizer.
 
-Extracts <polygon>, <rect>, and <path> elements with `id` attributes using
-`svgpathtools` and `Shapely`, transforms SVG pixel coordinates into WGS84
-(EPSG:4326) via bounding box or affine control points, repairs invalid
-geometries with `make_valid`, and computes exact `area_sqm` using dynamic
-UTM projection via `pyproj`.
+Parses CAD/CorelDRAW/Illustrator architectural SVG floorplans without requiring
+geographic coordinates (no lat/lng or bounding box):
+  1. Extracts SVG `viewBox`.
+  2. Detects all labeled room elements (<polygon>, <rect>, <path> with unit `id`
+     attributes such as `L2_R01`..`L2_R17`), ignoring structural/background layers.
+  3. Computes Shapely-repaired SVG-space polygon areas and `relativeAreaRatio`.
+  4. Sanitizes the SVG XML cleanly for safe interactive frontend rendering while
+     preserving safe embedded architectural raster blueprints (`data:image/...;base64,...`).
 """
 
 from __future__ import annotations
@@ -17,36 +20,78 @@ from typing import Any
 import xml.etree.ElementTree as ET
 
 import numpy as np
-from pyproj import Transformer
 from shapely import make_valid
-from shapely.geometry import GeometryCollection, MultiPolygon, Polygon, mapping
-from shapely.geometry.polygon import orient
-from shapely.ops import transform as shapely_transform
+from shapely.geometry import GeometryCollection, MultiPolygon, Polygon
 from svgpathtools import Line, parse_path
 
-SUPPORTED_TAGS = {"polygon", "rect", "path"}
+from app.services.shapefile_parser import compute_area_sqm_utm, compute_utm_epsg
+
+__all__ = [
+    "SvgParseError",
+    "parse_architectural_svg",
+    "sanitize_svg_xml",
+    "compute_utm_epsg",
+    "compute_area_sqm_utm",
+]
+
+SVG_NS = "http://www.w3.org/2000/svg"
+XLINK_NS = "http://www.w3.org/1999/xlink"
+XML_NS = "http://www.w3.org/XML/1998/namespace"
+
+ET.register_namespace("", SVG_NS)
+ET.register_namespace("xlink", XLINK_NS)
+
+SUPPORTED_SHAPE_TAGS = {"polygon", "rect", "path"}
 CURVE_SAMPLES_PER_SEGMENT = 24
+
 _NUMBER_RE = re.compile(r"[-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?")
 _TRANSFORM_RE = re.compile(r"([a-zA-Z]+)\s*\(([^)]*)\)")
+_NATURAL_SORT_RE = re.compile(r"(\d+)")
+
+# Structural / non-unit element IDs to ignore when detecting leasable units
+_IGNORED_UNIT_ID_RE = re.compile(
+    r"^(?:layer|master|background|bg|base|grid|frame|border|outline|wall|walls|corel|metadata|defs|clip|mask|guide|guides|canvas|sheet|titleblock)(?:[_-].*)?$",
+    re.IGNORECASE,
+)
+
+# Dangerous or non-visual tags stripped during SVG sanitization
+_DISALLOWED_TAGS = {
+    "script",
+    "foreignobject",
+    "iframe",
+    "object",
+    "embed",
+    "applet",
+    "audio",
+    "video",
+    "metadata",
+    "animate",
+    "animatemotion",
+    "animatetransform",
+    "set",
+}
+
+# Safe data URI pattern for embedded floorplan raster images
+_SAFE_DATA_IMAGE_RE = re.compile(
+    r"^data:image/(?:png|jpeg|jpg|webp|gif);base64,[A-Za-z0-9+/=\s]+$",
+    re.IGNORECASE,
+)
+
+_DANGEROUS_CSS_RE = re.compile(
+    r"(?:@import\b|expression\s*\(|javascript\s*:|vbscript\s*:|url\s*\(\s*['\"]?\s*(?:https?:|javascript:|data:(?!image/)))",
+    re.IGNORECASE,
+)
 
 
 class SvgParseError(ValueError):
-    """Raised when an SVG floorplan or georeferencing payload is invalid."""
-
-
-@dataclass(frozen=True)
-class AnchorPointData:
-    svg_x: float
-    svg_y: float
-    lon: float
-    lat: float
+    """Raised when an architectural SVG floorplan cannot be parsed."""
 
 
 @dataclass(frozen=True)
 class ExtractedShape:
     svg_polygon_id: str
     element_tag: str
-    name: str | None
+    label: str
     polygon_svg: Polygon
 
 
@@ -65,12 +110,16 @@ def _parse_float(value: str | None, default: float = 0.0) -> float:
     return float(match.group(0))
 
 
+def _natural_sort_key(text: str) -> list[int | str]:
+    parts = _NATURAL_SORT_RE.split(text.lower())
+    return [int(p) if p.isdigit() else p for p in parts]
+
+
 def _identity_matrix() -> np.ndarray:
     return np.eye(3, dtype=float)
 
 
 def _parse_transform(transform_str: str | None) -> np.ndarray:
-    """Parse an SVG `transform` attribute into a 3x3 homogeneous affine matrix."""
     if not transform_str:
         return _identity_matrix()
 
@@ -201,7 +250,6 @@ def _path_elem_to_polygon(elem: ET.Element) -> Polygon | None:
     if len(rings) == 1:
         return Polygon(rings[0])
 
-    # Sort subpaths by absolute polygon area descending so outer ring comes first
     candidates = [Polygon(r) for r in rings]
     candidates.sort(key=lambda p: abs(p.area), reverse=True)
     exterior = candidates[0]
@@ -212,27 +260,44 @@ def _path_elem_to_polygon(elem: ET.Element) -> Polygon | None:
     return Polygon(list(exterior.exterior.coords), holes)
 
 
-def _extract_viewbox(root: ET.Element, shapes: list[ExtractedShape]) -> tuple[float, float, float, float]:
-    vb_attr = root.attrib.get("viewBox")
-    if vb_attr:
-        nums = [float(v) for v in _NUMBER_RE.findall(vb_attr)]
-        if len(nums) == 4 and nums[2] > 0 and nums[3] > 0:
-            return nums[0], nums[1], nums[2], nums[3]
+def _repair_svg_polygon_area(poly: Polygon) -> float:
+    repaired = make_valid(poly)
+    if repaired.is_empty:
+        return 0.0
+    if isinstance(repaired, Polygon):
+        return float(abs(repaired.area))
+    if isinstance(repaired, MultiPolygon):
+        return float(sum(abs(p.area) for p in repaired.geoms))
+    if isinstance(repaired, GeometryCollection):
+        total = 0.0
+        for g in repaired.geoms:
+            if isinstance(g, Polygon):
+                total += abs(g.area)
+            elif isinstance(g, MultiPolygon):
+                total += sum(abs(p.area) for p in g.geoms)
+        return float(total)
+    return 0.0
 
-    w = _parse_float(root.attrib.get("width"), 0.0)
-    h = _parse_float(root.attrib.get("height"), 0.0)
-    if w > 0 and h > 0:
-        return 0.0, 0.0, w, h
 
-    if shapes:
-        min_x = min(s.polygon_svg.bounds[0] for s in shapes)
-        min_y = min(s.polygon_svg.bounds[1] for s in shapes)
-        max_x = max(s.polygon_svg.bounds[2] for s in shapes)
-        max_y = max(s.polygon_svg.bounds[3] for s in shapes)
-        if max_x > min_x and max_y > min_y:
-            return min_x, min_y, max_x - min_x, max_y - min_y
+def _derive_unit_label(elem: ET.Element, elem_id: str) -> str:
+    explicit = (
+        elem.attrib.get("data-name")
+        or elem.attrib.get("inkscape:label")
+        or elem.attrib.get("{http://www.inkscape.org/namespaces/inkscape}label")
+    )
+    if explicit and explicit.strip():
+        return explicit.strip()
+    readable = re.sub(r"^(?:poly)[_-]?", "", elem_id, flags=re.IGNORECASE)
+    readable = re.sub(r"[_-]+", " ", readable).strip()
+    return readable or elem_id
 
-    raise SvgParseError("Could not determine SVG viewBox or coordinate bounds")
+
+def _is_unit_id(elem_id: str) -> bool:
+    if not elem_id:
+        return False
+    if _IGNORED_UNIT_ID_RE.match(elem_id):
+        return False
+    return True
 
 
 def _extract_shapes_recursive(
@@ -240,13 +305,17 @@ def _extract_shapes_recursive(
     parent_mat: np.ndarray,
     results: list[ExtractedShape],
 ) -> None:
+    tag = _strip_ns(elem.tag).lower()
+    # Skip non-rendered definition trees
+    if tag in {"defs", "clippath", "mask", "pattern", "symbol"}:
+        return
+
     local_mat = _parse_transform(elem.attrib.get("transform"))
     current_mat = parent_mat @ local_mat
-    tag = _strip_ns(elem.tag).lower()
 
-    if tag in SUPPORTED_TAGS:
+    if tag in SUPPORTED_SHAPE_TAGS:
         elem_id = (elem.attrib.get("id") or "").strip()
-        if elem_id:
+        if _is_unit_id(elem_id):
             poly: Polygon | None = None
             if tag == "rect":
                 poly = _rect_to_polygon(elem)
@@ -257,16 +326,11 @@ def _extract_shapes_recursive(
 
             if poly is not None and not poly.is_empty:
                 transformed = _apply_matrix_to_polygon(poly, current_mat)
-                label_name = (
-                    elem.attrib.get("data-name")
-                    or elem.attrib.get("inkscape:label")
-                    or elem.attrib.get("{http://www.inkscape.org/namespaces/inkscape}label")
-                )
                 results.append(
                     ExtractedShape(
                         svg_polygon_id=elem_id,
                         element_tag=tag,
-                        name=label_name.strip() if label_name else None,
+                        label=_derive_unit_label(elem, elem_id),
                         polygon_svg=transformed,
                     )
                 )
@@ -275,195 +339,177 @@ def _extract_shapes_recursive(
         _extract_shapes_recursive(child, current_mat, results)
 
 
-def _build_bbox_transformer(
-    viewbox: tuple[float, float, float, float],
-    bbox: tuple[float, float, float, float],
-):
-    vb_x, vb_y, vb_w, vb_h = viewbox
-    min_lng, min_lat, max_lng, max_lat = bbox
-    if max_lng <= min_lng or max_lat <= min_lat:
-        raise SvgParseError("Bounding box must satisfy maxLng > minLng and maxLat > minLat")
+def _extract_viewbox(root: ET.Element, shapes: list[ExtractedShape]) -> dict[str, Any]:
+    vb_attr = root.attrib.get("viewBox")
+    if vb_attr:
+        nums = [float(v) for v in _NUMBER_RE.findall(vb_attr)]
+        if len(nums) == 4 and nums[2] > 0 and nums[3] > 0:
+            x, y, w, h = nums
+            return {
+                "x": x,
+                "y": y,
+                "width": w,
+                "height": h,
+                "raw": f"{x:g} {y:g} {w:g} {h:g}",
+            }
 
-    scale_x = (max_lng - min_lng) / vb_w
-    scale_y = (max_lat - min_lat) / vb_h
+    w = _parse_float(root.attrib.get("width"), 0.0)
+    h = _parse_float(root.attrib.get("height"), 0.0)
+    if w > 0 and h > 0:
+        return {"x": 0.0, "y": 0.0, "width": w, "height": h, "raw": f"0 0 {w:g} {h:g}"}
 
-    def _transform(x: Any, y: Any, z: Any = None):
-        lon = min_lng + (x - vb_x) * scale_x
-        # SVG Y increases downward while WGS84 latitude increases northward
-        lat = max_lat - (y - vb_y) * scale_y
-        return (lon, lat) if z is None else (lon, lat, z)
+    if shapes:
+        min_x = min(s.polygon_svg.bounds[0] for s in shapes)
+        min_y = min(s.polygon_svg.bounds[1] for s in shapes)
+        max_x = max(s.polygon_svg.bounds[2] for s in shapes)
+        max_y = max(s.polygon_svg.bounds[3] for s in shapes)
+        if max_x > min_x and max_y > min_y:
+            w = max_x - min_x
+            h = max_y - min_y
+            return {
+                "x": min_x,
+                "y": min_y,
+                "width": w,
+                "height": h,
+                "raw": f"{min_x:g} {min_y:g} {w:g} {h:g}",
+            }
 
-    return _transform
-
-
-def _build_affine_transformer(anchors: list[AnchorPointData]):
-    if len(anchors) < 2:
-        raise SvgParseError("At least 2 anchor control points are required for affine georeferencing")
-
-    if len(anchors) == 2:
-        p1, p2 = anchors[0], anchors[1]
-        dx = p2.svg_x - p1.svg_x
-        dy = p2.svg_y - p1.svg_y
-        if abs(dx) > 1e-9 and abs(dy) > 1e-9:
-            sx = (p2.lon - p1.lon) / dx
-            sy = (p2.lat - p1.lat) / dy
-            ox = p1.lon - sx * p1.svg_x
-            oy = p1.lat - sy * p1.svg_y
-
-            def _transform_two_axis(x: Any, y: Any, z: Any = None):
-                lon = sx * x + ox
-                lat = sy * y + oy
-                return (lon, lat) if z is None else (lon, lat, z)
-
-            return _transform_two_axis
-
-        # Fallback: 2D similarity transform (handles horizontal/vertical anchor pair)
-        denom = dx * dx + dy * dy
-        if denom <= 1e-12:
-            raise SvgParseError("Anchor points must have distinct SVG coordinates")
-        dlon = p2.lon - p1.lon
-        dlat = p2.lat - p1.lat
-        a = (dx * dlon + dy * dlat) / denom
-        b = (dx * dlat - dy * dlon) / denom
-        tx = p1.lon - (a * p1.svg_x - b * p1.svg_y)
-        ty = p1.lat - (b * p1.svg_x + a * p1.svg_y)
-
-        def _transform_similarity(x: Any, y: Any, z: Any = None):
-            lon = a * x - b * y + tx
-            lat = b * x + a * y + ty
-            return (lon, lat) if z is None else (lon, lat, z)
-
-        return _transform_similarity
-
-    # 3+ control points -> full 6-parameter 2D affine least-squares fit
-    design = np.array([[p.svg_x, p.svg_y, 1.0] for p in anchors], dtype=float)
-    if np.linalg.matrix_rank(design) < 3:
-        raise SvgParseError("Affine control points must not be collinear")
-
-    lons = np.array([p.lon for p in anchors], dtype=float)
-    lats = np.array([p.lat for p in anchors], dtype=float)
-    coef_lon, *_ = np.linalg.lstsq(design, lons, rcond=None)
-    coef_lat, *_ = np.linalg.lstsq(design, lats, rcond=None)
-    a, b, c = float(coef_lon[0]), float(coef_lon[1]), float(coef_lon[2])
-    d, e, f = float(coef_lat[0]), float(coef_lat[1]), float(coef_lat[2])
-
-    def _transform_affine(x: Any, y: Any, z: Any = None):
-        lon = a * x + b * y + c
-        lat = d * x + e * y + f
-        return (lon, lat) if z is None else (lon, lat, z)
-
-    return _transform_affine
+    raise SvgParseError("Could not determine SVG viewBox or coordinate bounds")
 
 
-def _repair_to_single_polygon(geom: Any) -> Polygon | None:
-    """Repair invalid geometries via `make_valid` and extract a single valid Polygon."""
-    repaired = make_valid(geom)
-    if repaired.is_empty:
-        return None
-
-    candidate: Polygon | None = None
-    if isinstance(repaired, Polygon):
-        candidate = repaired
-    elif isinstance(repaired, MultiPolygon):
-        polys = [p for p in repaired.geoms if isinstance(p, Polygon) and p.area > 0]
-        if polys:
-            candidate = max(polys, key=lambda p: p.area)
-    elif isinstance(repaired, GeometryCollection):
-        polys: list[Polygon] = []
-        for g in repaired.geoms:
-            if isinstance(g, Polygon) and g.area > 0:
-                polys.append(g)
-            elif isinstance(g, MultiPolygon):
-                polys.extend([p for p in g.geoms if isinstance(p, Polygon) and p.area > 0])
-        if polys:
-            candidate = max(polys, key=lambda p: p.area)
-
-    if candidate is None or candidate.is_empty or candidate.area <= 0:
-        return None
-
-    oriented = orient(candidate, sign=1.0)
-    if not oriented.is_valid:
-        oriented = oriented.buffer(0)
-        if not isinstance(oriented, Polygon) or oriented.is_empty:
-            return None
-        oriented = orient(oriented, sign=1.0)
-
-    return oriented
+def _is_safe_href(value: str, tag: str) -> bool:
+    trimmed = value.strip()
+    if not trimmed:
+        return False
+    # Allow internal fragment references (#clip1, #grad1)
+    if trimmed.startswith("#"):
+        return True
+    # Allow safe embedded base64 raster images on <image> elements (architectural blueprint background)
+    if tag == "image" and _SAFE_DATA_IMAGE_RE.match(trimmed):
+        return True
+    return False
 
 
-def compute_utm_epsg(lon: float, lat: float) -> int:
-    """Determine the appropriate WGS84 UTM EPSG code for a given longitude/latitude."""
-    zone = int(math.floor((lon + 180.0) / 6.0)) + 1
-    zone = max(1, min(60, zone))
-    return (32600 if lat >= 0.0 else 32700) + zone
+def _sanitize_element_tree(elem: ET.Element) -> None:
+    # Remove disallowed children first
+    for child in list(elem):
+        child_tag = _strip_ns(child.tag).lower()
+        if child_tag in _DISALLOWED_TAGS:
+            elem.remove(child)
+            continue
+        _sanitize_element_tree(child)
+
+    tag = _strip_ns(elem.tag).lower()
+
+    # Sanitize attributes in-place
+    for attr_name in list(elem.attrib.keys()):
+        local_name = _strip_ns(attr_name).lower()
+
+        # Strip all inline event handlers (onclick, onload, onerror, ...)
+        if local_name.startswith("on"):
+            del elem.attrib[attr_name]
+            continue
+
+        # Strip proprietary Corel / unknown namespace attributes (keep xml: and xlink:)
+        if "}" in attr_name:
+            ns_uri = attr_name.split("}", 1)[0].lstrip("{")
+            if ns_uri not in {SVG_NS, XLINK_NS, XML_NS}:
+                del elem.attrib[attr_name]
+                continue
+
+        # Validate href / xlink:href
+        if local_name == "href":
+            val = elem.attrib.get(attr_name, "")
+            if not _is_safe_href(val, tag):
+                del elem.attrib[attr_name]
+                continue
+
+        # Sanitize inline style attribute against dangerous CSS directives
+        if local_name == "style":
+            val = elem.attrib.get(attr_name, "")
+            if _DANGEROUS_CSS_RE.search(val):
+                del elem.attrib[attr_name]
+                continue
+
+    # Sanitize <style> text content
+    if tag == "style" and elem.text:
+        if _DANGEROUS_CSS_RE.search(elem.text):
+            elem.text = _DANGEROUS_CSS_RE.sub("/* removed */", elem.text)
 
 
-def compute_area_sqm_utm(polygon_wgs84: Polygon) -> tuple[float, int]:
-    """Project a WGS84 Polygon to its local UTM zone via pyproj and return (area_sqm, utm_epsg)."""
-    centroid = polygon_wgs84.centroid
-    utm_epsg = compute_utm_epsg(float(centroid.x), float(centroid.y))
-    transformer = Transformer.from_crs("EPSG:4326", f"EPSG:{utm_epsg}", always_xy=True)
-    projected = shapely_transform(transformer.transform, polygon_wgs84)
-    return round(float(projected.area), 2), utm_epsg
+def sanitize_svg_xml(svg_content: str, viewbox: dict[str, Any] | None = None) -> str:
+    """
+    Sanitize an architectural SVG for safe inline rendering in the browser:
+    removes scripts, foreignObject, event handlers, and unsafe URLs while preserving
+    vector room polygons and safe base64 architectural raster backgrounds.
+    """
+    try:
+        root = ET.fromstring(svg_content)
+    except ET.ParseError as exc:
+        raise SvgParseError(f"Malformed SVG XML: {exc}") from exc
+
+    if _strip_ns(root.tag).lower() != "svg":
+        raise SvgParseError("Root XML element must be <svg>")
+
+    _sanitize_element_tree(root)
+
+    if viewbox is not None:
+        root.attrib["viewBox"] = viewbox["raw"]
+    root.attrib["preserveAspectRatio"] = "xMidYMid meet"
+    # Allow CSS / container sizing in the interactive pan-zoom viewport
+    root.attrib.pop("width", None)
+    root.attrib.pop("height", None)
+
+    return ET.tostring(root, encoding="unicode", method="xml")
 
 
-def _round_geojson_coords(geom_dict: dict[str, Any], precision: int = 7) -> dict[str, Any]:
-    """Round GeoJSON coordinates to 7 decimal degrees (~1.1 cm precision) as plain lists."""
-    def _round_ring(ring: Any) -> list[list[float]]:
-        return [[round(float(pt[0]), precision), round(float(pt[1]), precision)] for pt in ring]
-
-    return {
-        "type": "Polygon",
-        "coordinates": [_round_ring(ring) for ring in geom_dict["coordinates"]],
-    }
-
-
-def parse_svg_to_geojson(
+def parse_architectural_svg(
     svg_content: str,
     *,
-    bbox: tuple[float, float, float, float] | None = None,
-    anchors: list[AnchorPointData] | None = None,
     building_code: str | None = None,
     floor_code: str | None = None,
 ) -> dict[str, Any]:
     """
-    Main pipeline entrypoint:
-    SVG XML -> <polygon>/<rect>/<path> extraction -> WGS84 transform -> make_valid -> UTM area_sqm -> GeoJSON FeatureCollection.
+    Parse an architectural SVG floorplan in non-georeferenced mode (no bbox/lat-lng required).
+
+    Returns:
+      {
+        "viewBox": { "x", "y", "width", "height", "raw" },
+        "sanitizedSvg": "<svg ...>...</svg>",
+        "detectedUnits": [
+          { "svgPolygonId", "label", "elementTag", "relativeAreaRatio" }
+        ],
+        "metadata": { "unitCount", "buildingCode", "floorCode" }
+      }
     """
     if not svg_content or not svg_content.strip():
         raise SvgParseError("SVG content cannot be empty")
-
-    if bbox is None and (not anchors or len(anchors) < 2):
-        raise SvgParseError("Either `bbox` ([minLng, minLat, maxLng, maxLat]) or 2+ `anchors` must be provided")
 
     try:
         root = ET.fromstring(svg_content)
     except ET.ParseError as exc:
         raise SvgParseError(f"Malformed SVG XML: {exc}") from exc
 
+    if _strip_ns(root.tag).lower() != "svg":
+        raise SvgParseError("Root XML element must be <svg>")
+
     shapes: list[ExtractedShape] = []
     _extract_shapes_recursive(root, _identity_matrix(), shapes)
     if not shapes:
         raise SvgParseError(
-            "No <polygon>, <rect>, or <path> elements with `id` attributes were found in the SVG"
+            "No labeled room elements (<polygon>, <rect>, or <path> with unit `id` attributes) were found in the SVG"
         )
 
     viewbox = _extract_viewbox(root, shapes)
-    if anchors and len(anchors) >= 2:
-        coord_transform = _build_affine_transformer(anchors)
-        transform_mode = "affine"
-    else:
-        assert bbox is not None
-        coord_transform = _build_bbox_transformer(viewbox, bbox)
-        transform_mode = "bbox"
 
-    features: list[dict[str, Any]] = []
-    total_area_sqm = 0.0
-    detected_utm_epsg: int | None = None
+    # Compute SVG-space areas and deduplicate repeated IDs cleanly
+    deduped: list[tuple[str, ExtractedShape, float]] = []
     seen_ids: set[str] = set()
 
     for shape in shapes:
-        # Deduplicate repeated SVG IDs deterministically if any occur
+        area = _repair_svg_polygon_area(shape.polygon_svg)
+        if area <= 0:
+            continue
         polygon_id = shape.svg_polygon_id
         if polygon_id in seen_ids:
             suffix = 2
@@ -471,60 +517,36 @@ def parse_svg_to_geojson(
                 suffix += 1
             polygon_id = f"{polygon_id}_{suffix}"
         seen_ids.add(polygon_id)
+        deduped.append((polygon_id, shape, area))
 
-        # Repair in SVG coordinate space first, then project to WGS84 and re-validate
-        repaired_svg = _repair_to_single_polygon(shape.polygon_svg)
-        if repaired_svg is None:
-            continue
+    if not deduped:
+        raise SvgParseError("No valid non-empty room polygons remained after geometry validation")
 
-        poly_wgs84_raw = shapely_transform(coord_transform, repaired_svg)
-        poly_wgs84 = _repair_to_single_polygon(poly_wgs84_raw)
-        if poly_wgs84 is None:
-            continue
+    # Natural sort so L2_R01..L2_R17 appear in clean human order
+    deduped.sort(key=lambda item: _natural_sort_key(item[0]))
 
-        # Validate WGS84 bounds
-        minx, miny, maxx, maxy = poly_wgs84.bounds
-        if minx < -180.0 or maxx > 180.0 or miny < -90.0 or maxy > 90.0:
-            raise SvgParseError(
-                f"Transformed geometry for '{polygon_id}' falls outside valid WGS84 bounds"
-            )
-
-        area_sqm, utm_epsg = compute_area_sqm_utm(poly_wgs84)
-        if detected_utm_epsg is None:
-            detected_utm_epsg = utm_epsg
-        total_area_sqm += area_sqm
-
-        geom_dict = _round_geojson_coords(mapping(poly_wgs84))
-
-        features.append(
+    total_svg_area = sum(area for _, _, area in deduped)
+    detected_units: list[dict[str, Any]] = []
+    for polygon_id, shape, area in deduped:
+        ratio = round(area / total_svg_area, 6) if total_svg_area > 0 else 0.0
+        detected_units.append(
             {
-                "type": "Feature",
-                "id": polygon_id,
-                "geometry": geom_dict,
-                "properties": {
-                    "svg_polygon_id": polygon_id,
-                    "name": shape.name or polygon_id,
-                    "element_tag": shape.element_tag,
-                    "area_sqm": area_sqm,
-                    "utm_epsg": utm_epsg,
-                },
+                "svgPolygonId": polygon_id,
+                "label": shape.label,
+                "elementTag": shape.element_tag,
+                "relativeAreaRatio": ratio,
             }
         )
 
-    if not features:
-        raise SvgParseError("No valid non-empty polygons remained after geometry repair")
+    sanitized_svg = sanitize_svg_xml(svg_content, viewbox=viewbox)
 
     return {
-        "type": "FeatureCollection",
-        "features": features,
+        "viewBox": viewbox,
+        "sanitizedSvg": sanitized_svg,
+        "detectedUnits": detected_units,
         "metadata": {
-            "srid": 4326,
-            "utm_epsg": detected_utm_epsg,
-            "feature_count": len(features),
-            "total_area_sqm": round(total_area_sqm, 2),
-            "transform_mode": transform_mode,
-            "viewbox": list(viewbox),
-            "building_code": building_code,
-            "floor_code": floor_code,
+            "unitCount": len(detected_units),
+            "buildingCode": building_code,
+            "floorCode": floor_code,
         },
     }

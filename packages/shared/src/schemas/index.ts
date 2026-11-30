@@ -399,22 +399,71 @@ export interface AssetDetailResponse extends AssetListItem {
   activities: AssetActivityItem[];
 }
 
+export interface SvgViewBox {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  raw: string;
+}
+
+export interface FloorplanAssetItem {
+  id: string;
+  locationId: string;
+  code: string;
+  name: string;
+  category: 'SPACE' | 'FACILITY' | 'EQUIPMENT';
+  subType: string | null;
+  status: 'AVAILABLE' | 'OCCUPIED' | 'MAINTENANCE' | 'RETIRED';
+  displayStatus: 'AVAILABLE' | 'OCCUPIED' | 'EXPIRING_SOON' | 'MAINTENANCE' | 'RETIRED' | 'INACTIVE';
+  areaSqm: number | null;
+  basePriceIdr: number;
+  svgPolygonId: string | null;
+  specs: Record<string, unknown>;
+  tenantId: string | null;
+  tenantName: string | null;
+  contractId: string | null;
+  contractNumber: string | null;
+  contractStartDate: string | null;
+  contractEndDate: string | null;
+  daysUntilExpiry: number | null;
+}
+
+export interface FloorplanResponse {
+  floor: {
+    id: string;
+    code: string;
+    name: string;
+    levelOrder: number;
+    buildingId: string | null;
+    buildingCode: string | null;
+    buildingName: string | null;
+    svgSourceUrl: string | null;
+    viewBox: SvgViewBox | null;
+    stats: OccupancyStats;
+  };
+  svgContent: string | null;
+  assets: FloorplanAssetItem[];
+}
+
 export interface SvgImportResponse {
   floorId: string;
   floorCode: string;
   svgSourceUrl: string;
   storageKey: string;
+  viewBox: SvgViewBox;
   importedCount: number;
   createdCount: number;
   updatedCount: number;
+  removedCount: number;
   totalAreaSqm: number;
-  utmEpsg: number | null;
   assets: Array<{
     id: string;
     code: string;
     name: string;
     svgPolygonId: string;
-    areaSqm: number;
+    areaSqm: number | null;
+    relativeAreaRatio: number;
     action: 'created' | 'updated';
   }>;
 }

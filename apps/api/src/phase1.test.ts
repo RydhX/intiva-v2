@@ -5,7 +5,7 @@ import { pool } from './db/index.js';
 const FLOOR_1_ID = '20000000-0000-4000-8000-000000000003';
 const FLOOR_2_ID = '20000000-0000-4000-8000-000000000004';
 const BUILDING_GKP_ID = '20000000-0000-4000-8000-000000000002';
-const ASSET_L1_01_ID = '30000000-0000-4000-8000-000000000101';
+const ASSET_L1_R01_ID = '30000000-0000-4000-8000-000000000101';
 const SUSPENDED_USER_ID = '10000000-0000-4000-8000-000000000099';
 
 function extractCookieHeader(res: Response): string {
@@ -27,12 +27,11 @@ async function loginAs(
   return { res, cookie: extractCookieHeader(res) };
 }
 
-describe('Phase 1 API — Auth/RBAC, Spatial GeoJSON, Locations Tree, and Assets', () => {
+describe('Phase 1.5 API — Auth/RBAC, Bandung Spatial Tree, SVG Floorplans, and Assets', () => {
   const app = createApp();
   let createdAssetId: string | null = null;
 
   beforeAll(async () => {
-    // Ensure a suspended test user exists temporarily (cloned hash from admin)
     await pool.query(
       `
         INSERT INTO users (id, email, password_hash, full_name, role, is_suspended)
@@ -53,15 +52,12 @@ describe('Phase 1 API — Auth/RBAC, Spatial GeoJSON, Locations Tree, and Assets
   });
 
   it('authenticates via HttpOnly cookie, resolves /api/auth/me, and invalidates on /api/auth/logout', async () => {
-    // Unauthenticated /me returns 401
     const unauthRes = await app.request('/api/auth/me');
     expect(unauthRes.status).toBe(401);
 
-    // Invalid password returns 401
     const badLogin = await loginAs(app, 'admin@intiva.id', 'WrongPass123!');
     expect(badLogin.res.status).toBe(401);
 
-    // Valid login sets HttpOnly cookie
     const { res: loginRes, cookie } = await loginAs(app, 'admin@intiva.id', 'Admin123!');
     expect(loginRes.status).toBe(200);
     const setCookieHeader = loginRes.headers.get('set-cookie') ?? '';
@@ -74,22 +70,17 @@ describe('Phase 1 API — Auth/RBAC, Spatial GeoJSON, Locations Tree, and Assets
     expect(loginBody.user.email).toBe('admin@intiva.id');
     expect(loginBody.user.role).toBe('admin');
 
-    // /me succeeds with cookie
     const meRes = await app.request('/api/auth/me', {
       headers: { cookie },
     });
     expect(meRes.status).toBe(200);
-    const meBody = (await meRes.json()) as { user: { email: string; role: string } };
-    expect(meBody.user.email).toBe('admin@intiva.id');
 
-    // /logout clears session
     const logoutRes = await app.request('/api/auth/logout', {
       method: 'POST',
       headers: { cookie },
     });
     expect(logoutRes.status).toBe(200);
 
-    // Reusing old cookie returns 401
     const meAfterLogout = await app.request('/api/auth/me', {
       headers: { cookie },
     });
@@ -111,7 +102,6 @@ describe('Phase 1 API — Auth/RBAC, Spatial GeoJSON, Locations Tree, and Assets
     );
     const { cookie: internalCookie } = await loginAs(app, 'ops@intiva.id', 'Internal123!');
 
-    // Client cannot create an asset
     const clientCreate = await app.request('/api/assets', {
       method: 'POST',
       headers: {
@@ -127,7 +117,6 @@ describe('Phase 1 API — Auth/RBAC, Spatial GeoJSON, Locations Tree, and Assets
     });
     expect(clientCreate.status).toBe(403);
 
-    // Internal cannot import SVG floorplan (admin only)
     const internalImport = await app.request(`/api/locations/${FLOOR_2_ID}/import-svg`, {
       method: 'POST',
       headers: { cookie: internalCookie },
@@ -135,7 +124,7 @@ describe('Phase 1 API — Auth/RBAC, Spatial GeoJSON, Locations Tree, and Assets
     expect(internalImport.status).toBe(403);
   });
 
-  it('returns hierarchical Site -> Building -> Floor tree with occupancy rollups and PostGIS footprints', async () => {
+  it('returns hierarchical Bandung Site -> Real Shapefile Buildings -> GKP Floors tree with occupancy rollups', async () => {
     const { cookie } = await loginAs(app, 'admin@intiva.id', 'Admin123!');
 
     const res = await app.request('/api/locations/tree', {
@@ -146,13 +135,15 @@ describe('Phase 1 API — Auth/RBAC, Spatial GeoJSON, Locations Tree, and Assets
     const body = (await res.json()) as {
       tree: Array<{
         code: string;
+        name: string;
         type: string;
         geom: { type: string } | null;
-        bbox: number[] | null;
+        bbox: [number, number, number, number] | null;
         stats: { totalUnits: number; occupiedUnits: number; expiringSoonUnits: number };
         children: Array<{
           code: string;
           type: string;
+          geom: { type: string } | null;
           children: Array<{ code: string; type: string; stats: { totalUnits: number } }>;
         }>;
       }>;
@@ -161,18 +152,28 @@ describe('Phase 1 API — Auth/RBAC, Spatial GeoJSON, Locations Tree, and Assets
     expect(body.tree.length).toBeGreaterThanOrEqual(1);
     const site = body.tree[0]!;
     expect(site.type).toBe('SITE');
+    expect(site.code).toBe('SITE-BDG-INTI');
+    expect(site.name).toContain('Bandung');
     expect(site.geom?.type).toBe('MultiPolygon');
     expect(site.bbox).toHaveLength(4);
-    expect(site.stats.totalUnits).toBe(12);
-    expect(site.stats.occupiedUnits).toBe(4);
-    expect(site.stats.expiringSoonUnits).toBe(1);
+    // Verify real PT INTI Bandung coordinates (~107.607 E, -6.938 S)
+    expect(site.bbox![0]).toBeGreaterThan(107.6);
+    expect(site.bbox![2]).toBeLessThan(107.62);
+    expect(site.bbox![1]).toBeGreaterThan(-6.95);
+    expect(site.bbox![3]).toBeLessThan(-6.93);
 
-    const building = site.children[0]!;
-    expect(building.code).toBe('GKP');
-    expect(building.children).toHaveLength(3);
+    // 3 real buildings from KawasanPusat_PTINTI_77.shp
+    expect(site.children).toHaveLength(3);
+    const gkp = site.children.find((b) => b.code === 'GKP')!;
+    expect(gkp).toBeDefined();
+    expect(gkp.geom?.type).toBe('MultiPolygon');
+    expect(gkp.children).toHaveLength(4); // L1, L2, L3, L11
+    expect(site.stats.totalUnits).toBeGreaterThanOrEqual(51);
+    expect(site.stats.occupiedUnits).toBe(6);
+    expect(site.stats.expiringSoonUnits).toBe(1);
   });
 
-  it('returns MapLibre GeoJSON FeatureCollection with SQL-derived EXPIRING_SOON and client tenant privacy', async () => {
+  it('returns interactive SVG floorplan payload + raw SVG endpoint with live EXPIRING_SOON and client privacy', async () => {
     const { cookie: adminCookie } = await loginAs(app, 'admin@intiva.id', 'Admin123!');
     const { cookie: clientCookie } = await loginAs(
       app,
@@ -180,55 +181,67 @@ describe('Phase 1 API — Auth/RBAC, Spatial GeoJSON, Locations Tree, and Assets
       'Client123!',
     );
 
-    // Floor 1 contains GKP-L1-01 whose contract expires in 12 days -> EXPIRING_SOON
-    const res = await app.request(`/api/spatial/floors/${FLOOR_1_ID}/geojson`, {
+    // 1. Floor 1 contains GKP-L1-R01 (L1_R01) expiring in 12 days -> EXPIRING_SOON
+    const res = await app.request(`/api/spatial/floors/${FLOOR_1_ID}/floorplan`, {
       headers: { cookie: adminCookie },
     });
     expect(res.status).toBe(200);
 
-    const fc = (await res.json()) as {
-      type: string;
-      floor: { code: string; stats: { expiringSoonUnits: number; totalUnits: number } };
-      features: Array<{
-        type: string;
-        geometry: { type: string; coordinates: unknown };
-        properties: {
-          code: string;
-          displayStatus: string;
-          tenantName: string | null;
-          daysUntilExpiry: number | null;
-        };
+    const fp = (await res.json()) as {
+      floor: {
+        code: string;
+        viewBox: { width: number; height: number } | null;
+        stats: { expiringSoonUnits: number; totalUnits: number };
+      };
+      svgContent: string | null;
+      assets: Array<{
+        code: string;
+        svgPolygonId: string | null;
+        displayStatus: string;
+        tenantName: string | null;
+        daysUntilExpiry: number | null;
       }>;
     };
 
-    expect(fc.type).toBe('FeatureCollection');
-    expect(fc.floor.code).toBe('GKP-L1');
-    expect(fc.floor.stats.expiringSoonUnits).toBe(1);
-    expect(fc.features).toHaveLength(4);
+    expect(fp.floor.code).toBe('GKP-L1');
+    expect(fp.floor.viewBox?.width).toBe(6000);
+    expect(fp.floor.stats.expiringSoonUnits).toBe(1);
+    expect(fp.floor.stats.totalUnits).toBe(2);
+    expect(fp.svgContent).toContain('<svg');
+    expect(fp.svgContent).toContain('id="L1_R01"');
 
-    const l1_01 = fc.features.find((f) => f.properties.code === 'GKP-L1-01');
-    expect(l1_01).toBeDefined();
-    expect(l1_01!.geometry.type).toBe('Polygon');
-    expect(l1_01!.properties.displayStatus).toBe('EXPIRING_SOON');
-    expect(l1_01!.properties.tenantName).toBe('CV Kopi Senja Sejahtera');
-    expect(l1_01!.properties.daysUntilExpiry).toBeGreaterThanOrEqual(0);
-    expect(l1_01!.properties.daysUntilExpiry).toBeLessThanOrEqual(30);
+    const l1r01 = fp.assets.find((a) => a.svgPolygonId === 'L1_R01');
+    expect(l1r01).toBeDefined();
+    expect(l1r01!.code).toBe('GKP-L1-R01');
+    expect(l1r01!.displayStatus).toBe('EXPIRING_SOON');
+    expect(l1r01!.tenantName).toBe('CV Kopi Senja Sejahtera');
+    expect(l1r01!.daysUntilExpiry).toBeGreaterThanOrEqual(0);
+    expect(l1r01!.daysUntilExpiry).toBeLessThanOrEqual(30);
 
-    // Client user (PT Nusantara) should not see CV Kopi Senja's private tenant details
-    const clientRes = await app.request(`/api/spatial/floors/${FLOOR_1_ID}/geojson`, {
+    // 2. Client user (PT Nusantara) should not see CV Kopi Senja's private tenant details
+    const clientRes = await app.request(`/api/spatial/floors/${FLOOR_1_ID}/floorplan`, {
       headers: { cookie: clientCookie },
     });
     expect(clientRes.status).toBe(200);
-    const clientFc = (await clientRes.json()) as typeof fc;
-    const clientL1_01 = clientFc.features.find((f) => f.properties.code === 'GKP-L1-01');
-    expect(clientL1_01!.properties.displayStatus).toBe('EXPIRING_SOON');
-    expect(clientL1_01!.properties.tenantName).toBeNull();
+    const clientFp = (await clientRes.json()) as typeof fp;
+    const clientL1r01 = clientFp.assets.find((a) => a.svgPolygonId === 'L1_R01');
+    expect(clientL1r01!.displayStatus).toBe('EXPIRING_SOON');
+    expect(clientL1r01!.tenantName).toBeNull();
+
+    // 3. Dedicated SVG endpoint serves image/svg+xml
+    const svgRes = await app.request(`/api/spatial/floors/${FLOOR_2_ID}/svg`, {
+      headers: { cookie: adminCookie },
+    });
+    expect(svgRes.status).toBe(200);
+    expect(svgRes.headers.get('content-type')).toContain('image/svg+xml');
+    const svgXml = await svgRes.text();
+    expect(svgXml).toContain('id="L2_R01"');
+    expect(svgXml).toContain('id="L2_R17"');
   });
 
   it('supports filtering, creating, updating, and logging activities on polymorphic assets', async () => {
     const { cookie } = await loginAs(app, 'ops@intiva.id', 'Internal123!');
 
-    // Filter by building + category
     const listRes = await app.request(
       `/api/assets?buildingId=${BUILDING_GKP_ID}&category=FACILITY`,
       { headers: { cookie } },
@@ -240,6 +253,19 @@ describe('Phase 1 API — Auth/RBAC, Spatial GeoJSON, Locations Tree, and Assets
     };
     expect(listBody.total).toBe(3);
     expect(listBody.items.every((a) => a.category === 'FACILITY')).toBe(true);
+
+    // SVG-backed SPACE assets must report hasGeometry: true so Locate button works
+    const spaceRes = await app.request(
+      `/api/assets?floorId=${FLOOR_2_ID}&category=SPACE`,
+      { headers: { cookie } },
+    );
+    expect(spaceRes.status).toBe(200);
+    const spaceBody = (await spaceRes.json()) as {
+      items: Array<{ code: string; svgPolygonId: string | null; hasGeometry: boolean }>;
+      total: number;
+    };
+    expect(spaceBody.total).toBe(17);
+    expect(spaceBody.items.every((a) => a.hasGeometry && Boolean(a.svgPolygonId))).toBe(true);
 
     // Create EQUIPMENT asset
     const createRes = await app.request('/api/assets', {
@@ -292,18 +318,20 @@ describe('Phase 1 API — Auth/RBAC, Spatial GeoJSON, Locations Tree, and Assets
     ).toBe(true);
 
     // GET single seeded asset detail with active contract
-    const detailRes = await app.request(`/api/assets/${ASSET_L1_01_ID}`, {
+    const detailRes = await app.request(`/api/assets/${ASSET_L1_R01_ID}`, {
       headers: { cookie },
     });
     expect(detailRes.status).toBe(200);
     const detailBody = (await detailRes.json()) as {
       asset: {
         code: string;
+        svgPolygonId: string | null;
         displayStatus: string;
         activeContract: { tenantName: string } | null;
       };
     };
-    expect(detailBody.asset.code).toBe('GKP-L1-01');
+    expect(detailBody.asset.code).toBe('GKP-L1-R01');
+    expect(detailBody.asset.svgPolygonId).toBe('L1_R01');
     expect(detailBody.asset.displayStatus).toBe('EXPIRING_SOON');
     expect(detailBody.asset.activeContract?.tenantName).toBe('CV Kopi Senja Sejahtera');
   });

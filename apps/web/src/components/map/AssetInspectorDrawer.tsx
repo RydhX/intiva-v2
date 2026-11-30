@@ -5,6 +5,7 @@ import {
   type AssetDetailResponse,
   type AssetStatus,
   type FloorFeatureProperties,
+  type FloorplanAssetItem,
   STATUS_TOKENS,
   formatAreaSqm,
   formatDateShort,
@@ -35,7 +36,7 @@ import { ARCHITECTURAL_TRANSITION } from '@/lib/utils';
 
 interface AssetInspectorDrawerProps {
   assetId: string;
-  previewFeature?: FloorFeatureProperties | null;
+  previewFeature?: FloorFeatureProperties | FloorplanAssetItem | null;
   onClose: () => void;
   onAssetUpdated: () => void;
 }
