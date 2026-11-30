@@ -10,7 +10,7 @@ export interface StatusBadgeProps extends React.HTMLAttributes<HTMLSpanElement> 
 
 /**
  * Semantic status pill driven 1:1 from `@intiva/shared` `STATUS_TOKENS`.
- * Guaranteed never to diverge from MapLibre GL polygon paint layers.
+ * Guaranteed never to diverge from MapLibre GL / SVG polygon paint layers.
  */
 export function StatusBadge({
   status,
@@ -24,7 +24,7 @@ export function StatusBadge({
   return (
     <span
       className={cn(
-        'inline-flex items-center gap-1.5 rounded-md border px-2 py-0.5 text-[11px] font-medium leading-4 tracking-[0.02em] whitespace-nowrap tabular-nums',
+        'inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-[11.5px] font-semibold leading-4 tracking-[0.01em] whitespace-nowrap tabular-nums',
         className,
       )}
       style={{
@@ -39,7 +39,7 @@ export function StatusBadge({
         <span
           aria-hidden="true"
           className="inline-block size-1.5 rounded-full shrink-0"
-          style={{ backgroundColor: token.map.stroke }}
+          style={{ backgroundColor: token.map.fill }}
         />
       )}
       <span>{label ?? token.label}</span>
@@ -55,13 +55,13 @@ export function Badge({ variant = 'neutral', className, ...props }: BadgeProps) 
   return (
     <span
       className={cn(
-        'inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[11px] font-medium leading-4 whitespace-nowrap tabular-nums',
+        'inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[11.5px] font-medium leading-4 whitespace-nowrap tabular-nums',
         variant === 'neutral' &&
-          'bg-[var(--bg-elevated)] text-[var(--text-secondary)] border-[var(--border-subtle)]',
+          'bg-black/[0.045] text-[var(--text-secondary)] border-black/[0.06]',
         variant === 'outline' &&
-          'bg-[var(--bg-surface)] text-[var(--text-secondary)] border-[var(--border-strong)]',
+          'bg-white/85 text-[var(--text-secondary)] border-black/[0.12]',
         variant === 'accent' &&
-          'bg-[var(--brand-accent)]/10 text-[var(--brand-accent)] border-[var(--brand-accent)]/25',
+          'bg-[var(--cobalt)]/10 text-[var(--cobalt)] border-[var(--cobalt)]/20',
         className,
       )}
       {...props}
@@ -90,14 +90,14 @@ const COMMERCIAL_STATUS_STYLES: Record<
     bg: 'var(--status-occupied-bg)',
     text: 'var(--status-occupied-text)',
     border: 'var(--status-occupied-border)',
-    dot: 'var(--status-occupied-stroke)',
+    dot: 'var(--status-occupied-fill)',
   },
   EXPIRING_SOON: {
     label: 'Expiring Soon',
     bg: 'var(--status-expiring-bg)',
     text: 'var(--status-expiring-text)',
     border: 'var(--status-expiring-border)',
-    dot: 'var(--status-expiring-stroke)',
+    dot: 'var(--status-expiring-fill)',
   },
   DRAFT: {
     label: 'Draft',
@@ -111,42 +111,42 @@ const COMMERCIAL_STATUS_STYLES: Record<
     bg: 'var(--status-available-bg)',
     text: 'var(--status-available-text)',
     border: 'var(--status-available-border)',
-    dot: 'var(--status-available-stroke)',
+    dot: 'var(--status-available-fill)',
   },
   TERMINATED: {
     label: 'Terminated',
-    bg: 'var(--status-maintenance-bg)',
-    text: 'var(--status-maintenance-text)',
-    border: 'var(--status-maintenance-border)',
-    dot: 'var(--status-maintenance-stroke)',
+    bg: 'var(--status-overdue-bg)',
+    text: 'var(--status-overdue-text)',
+    border: 'var(--status-overdue-border)',
+    dot: 'var(--status-overdue-fill)',
   },
   ISSUED: {
     label: 'Issued',
     bg: 'var(--status-occupied-bg)',
     text: 'var(--status-occupied-text)',
     border: 'var(--status-occupied-border)',
-    dot: 'var(--status-occupied-stroke)',
+    dot: 'var(--status-occupied-fill)',
   },
   PARTIAL: {
     label: 'Partial',
     bg: 'var(--status-expiring-bg)',
     text: 'var(--status-expiring-text)',
     border: 'var(--status-expiring-border)',
-    dot: 'var(--status-expiring-stroke)',
+    dot: 'var(--status-expiring-fill)',
   },
   PAID: {
     label: 'Paid',
     bg: 'var(--status-available-bg)',
     text: 'var(--status-available-text)',
     border: 'var(--status-available-border)',
-    dot: 'var(--status-available-stroke)',
+    dot: 'var(--status-available-fill)',
   },
   OVERDUE: {
     label: 'Overdue',
-    bg: 'var(--status-maintenance-bg)',
-    text: 'var(--status-maintenance-text)',
-    border: 'var(--status-maintenance-border)',
-    dot: 'var(--status-maintenance-stroke)',
+    bg: 'var(--status-overdue-bg)',
+    text: 'var(--status-overdue-text)',
+    border: 'var(--status-overdue-border)',
+    dot: 'var(--status-overdue-fill)',
   },
   VOID: {
     label: 'Void',
@@ -175,7 +175,7 @@ export function CommercialStatusBadge({
   return (
     <span
       className={cn(
-        'inline-flex items-center gap-1.5 rounded-md border px-2 py-0.5 text-[11px] font-medium leading-4 tracking-[0.02em] whitespace-nowrap tabular-nums',
+        'inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-[11.5px] font-semibold leading-4 tracking-[0.01em] whitespace-nowrap tabular-nums',
         className,
       )}
       style={{
@@ -226,35 +226,35 @@ const ONBOARDING_STATUS_STYLES: Record<
     bg: 'var(--status-occupied-bg)',
     text: 'var(--status-occupied-text)',
     border: 'var(--status-occupied-border)',
-    dot: 'var(--status-occupied-stroke)',
+    dot: 'var(--status-occupied-fill)',
   },
   CONTRACT_PENDING_SIGNATURE: {
     label: 'Pending Signature',
     bg: 'var(--status-expiring-bg)',
     text: 'var(--status-expiring-text)',
     border: 'var(--status-expiring-border)',
-    dot: 'var(--status-expiring-stroke)',
+    dot: 'var(--status-expiring-fill)',
   },
   ACTIVE: {
     label: 'Active',
     bg: 'var(--status-available-bg)',
     text: 'var(--status-available-text)',
     border: 'var(--status-available-border)',
-    dot: 'var(--status-available-stroke)',
+    dot: 'var(--status-available-fill)',
   },
   PAUSED: {
     label: 'Paused',
     bg: 'var(--status-expiring-bg)',
     text: 'var(--status-expiring-text)',
     border: 'var(--status-expiring-border)',
-    dot: 'var(--status-expiring-stroke)',
+    dot: 'var(--status-expiring-fill)',
   },
   REJECTED: {
     label: 'Rejected',
-    bg: 'var(--status-maintenance-bg)',
-    text: 'var(--status-maintenance-text)',
-    border: 'var(--status-maintenance-border)',
-    dot: 'var(--status-maintenance-stroke)',
+    bg: 'var(--status-overdue-bg)',
+    text: 'var(--status-overdue-text)',
+    border: 'var(--status-overdue-border)',
+    dot: 'var(--status-overdue-fill)',
   },
   CANCELLED: {
     label: 'Cancelled',
@@ -268,21 +268,21 @@ const ONBOARDING_STATUS_STYLES: Record<
     bg: 'var(--status-expiring-bg)',
     text: 'var(--status-expiring-text)',
     border: 'var(--status-expiring-border)',
-    dot: 'var(--status-expiring-stroke)',
+    dot: 'var(--status-expiring-fill)',
   },
   VALID: {
     label: 'Valid',
     bg: 'var(--status-available-bg)',
     text: 'var(--status-available-text)',
     border: 'var(--status-available-border)',
-    dot: 'var(--status-available-stroke)',
+    dot: 'var(--status-available-fill)',
   },
   REVISION_REQUIRED: {
     label: 'Revision Required',
-    bg: 'var(--status-maintenance-bg)',
-    text: 'var(--status-maintenance-text)',
-    border: 'var(--status-maintenance-border)',
-    dot: 'var(--status-maintenance-stroke)',
+    bg: 'var(--status-overdue-bg)',
+    text: 'var(--status-overdue-text)',
+    border: 'var(--status-overdue-border)',
+    dot: 'var(--status-overdue-fill)',
   },
 };
 
@@ -304,7 +304,7 @@ export function OnboardingStatusBadge({
   return (
     <span
       className={cn(
-        'inline-flex items-center gap-1.5 rounded-md border px-2 py-0.5 text-[11px] font-medium leading-4 tracking-[0.02em] whitespace-nowrap tabular-nums',
+        'inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-[11.5px] font-semibold leading-4 tracking-[0.01em] whitespace-nowrap tabular-nums',
         className,
       )}
       style={{

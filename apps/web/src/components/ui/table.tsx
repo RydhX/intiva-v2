@@ -15,7 +15,7 @@ export function TableHeader({
 }: React.HTMLAttributes<HTMLTableSectionElement>) {
   return (
     <thead
-      className={cn('bg-[var(--bg-canvas)] border-b border-[var(--border-subtle)]', className)}
+      className={cn('bg-black/[0.018] border-b border-black/[0.05]', className)}
       {...props}
     />
   );
@@ -27,7 +27,7 @@ export function TableBody({
 }: React.HTMLAttributes<HTMLTableSectionElement>) {
   return (
     <tbody
-      className={cn('divide-y divide-[var(--border-subtle)] bg-[var(--bg-surface)]', className)}
+      className={cn('divide-y divide-black/[0.05]', className)}
       {...props}
     />
   );
@@ -36,7 +36,7 @@ export function TableBody({
 export function TableRow({ className, ...props }: React.HTMLAttributes<HTMLTableRowElement>) {
   return (
     <tr
-      className={cn('transition-colors hover:bg-[var(--bg-elevated)]/70', className)}
+      className={cn('min-h-[58px] transition-colors hover:bg-black/[0.018]', className)}
       {...props}
     />
   );
@@ -49,7 +49,7 @@ export function TableHead({
   return (
     <th
       className={cn(
-        'h-9 px-3 align-middle type-micro-label whitespace-nowrap select-none',
+        'h-11 px-5 align-middle type-micro-label whitespace-nowrap select-none',
         className,
       )}
       {...props}
@@ -64,7 +64,7 @@ export function TableCell({
   return (
     <td
       className={cn(
-        'px-3 py-2 align-middle text-[13px] leading-5 text-[var(--text-primary)] tabular-nums',
+        'px-5 py-4 align-middle text-[14px] leading-6 text-[var(--ink)] tabular-nums',
         className,
       )}
       {...props}

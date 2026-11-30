@@ -88,11 +88,11 @@ export function ClientPortalPage() {
     .reduce((sum, i) => sum + i.remainingIdr, 0);
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-6">
       {/* Header */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
+      <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2.5">
             <h1 className="type-page-title">{tenant?.name ?? user?.fullName ?? 'Client Portal'}</h1>
             {tenant?.legalEntityType && (
               <Badge variant="outline" className="font-mono-data">
@@ -100,14 +100,14 @@ export function ClientPortalPage() {
               </Badge>
             )}
           </div>
-          <p className="type-body mt-0.5">
+          <p className="type-body mt-1">
             Scoped tenant portal showing your leased spaces, active agreements, billing statements,
             and onboarding applications.
           </p>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2.5">
           <Badge variant="neutral" className="font-mono-data">
-            <ShieldCheck className="size-3" />
+            <ShieldCheck className="size-3.5" />
             Tenant Isolated
           </Badge>
           <Button asChild>

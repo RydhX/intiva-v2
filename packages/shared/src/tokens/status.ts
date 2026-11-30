@@ -17,8 +17,8 @@ export interface StatusToken {
 }
 
 /**
- * Exact semantic status tokens synced 1:1 between UI badges and MapLibre GL paint layers.
- * Source of truth: docs/DESIGN_SYSTEM.md §4.
+ * Exact semantic status tokens synced 1:1 between UI pill badges and MapLibre GL / SVG layers.
+ * Source of truth: docs/DESIGN_SYSTEM.md §4 (Phase 4 Luxury Soft-Ambient Palette).
  */
 export const STATUS_TOKENS: Readonly<Record<SpatialStatus, StatusToken>> = {
   AVAILABLE: {
@@ -26,13 +26,13 @@ export const STATUS_TOKENS: Readonly<Record<SpatialStatus, StatusToken>> = {
     label: 'Available',
     badge: {
       bg: '#ECFDF5',
-      text: '#047857',
+      text: '#0E793C',
       border: '#A7F3D0',
     },
     map: {
-      fill: '#10B981',
+      fill: '#18C964',
       fillOpacity: 0.35,
-      stroke: '#059669',
+      stroke: '#12A150',
       strokeWidth: 2,
     },
   },
@@ -40,14 +40,14 @@ export const STATUS_TOKENS: Readonly<Record<SpatialStatus, StatusToken>> = {
     key: 'OCCUPIED',
     label: 'Occupied',
     badge: {
-      bg: '#EFF6FF',
-      text: '#1D4ED8',
-      border: '#BFDBFE',
+      bg: '#EDF2FF',
+      text: '#1E44D8',
+      border: '#C5D4FF',
     },
     map: {
-      fill: '#3B82F6',
+      fill: '#2E5BFF',
       fillOpacity: 0.35,
-      stroke: '#2563EB',
+      stroke: '#1E44D8',
       strokeWidth: 2,
     },
   },
@@ -70,14 +70,14 @@ export const STATUS_TOKENS: Readonly<Record<SpatialStatus, StatusToken>> = {
     key: 'MAINTENANCE',
     label: 'Maintenance',
     badge: {
-      bg: '#FEF2F2',
-      text: '#B91C1C',
-      border: '#FECACA',
+      bg: '#FDF2FF',
+      text: '#9B1FB2',
+      border: '#F3D0FA',
     },
     map: {
-      fill: '#EF4444',
+      fill: '#C02FD8',
       fillOpacity: 0.35,
-      stroke: '#DC2626',
+      stroke: '#9B1FB2',
       strokeWidth: 2,
     },
   },

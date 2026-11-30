@@ -4,21 +4,28 @@ import { cn } from '@/lib/utils';
 
 export interface SelectProps extends React.SelectHTMLAttributes<HTMLSelectElement> {}
 
-export function Select({ className, children, ...props }: SelectProps) {
+export function Select({ className, style, children, ...props }: SelectProps) {
   return (
     <div className="relative">
       <select
+        style={{
+          appearance: 'none',
+          WebkitAppearance: 'none',
+          MozAppearance: 'none',
+          backgroundImage: 'none',
+          ...style,
+        }}
         className={cn(
-          'flex h-9 w-full appearance-none rounded-md border border-[var(--border-strong)] bg-[var(--bg-surface)] pl-3 pr-8 text-[13px] text-[var(--text-primary)] transition-colors',
-          'hover:border-[var(--text-muted)] focus-visible:outline-none focus-visible:border-[var(--brand-accent)] focus-visible:ring-2 focus-visible:ring-[var(--brand-accent)]/15',
-          'disabled:cursor-not-allowed disabled:bg-[var(--bg-elevated)] disabled:opacity-60',
+          'flex h-10 w-full appearance-none rounded-full border border-black/[0.12] bg-white/92 pl-4 pr-9 text-[14px] text-[var(--ink)] transition-all cursor-pointer',
+          'hover:border-black/[0.22] focus-visible:outline-none focus-visible:border-[var(--cobalt)] focus-visible:bg-white focus-visible:ring-3 focus-visible:ring-[var(--cobalt)]/14',
+          'disabled:cursor-not-allowed disabled:bg-black/[0.03] disabled:opacity-60',
           className,
         )}
         {...props}
       >
         {children}
       </select>
-      <ChevronDown className="pointer-events-none absolute right-2.5 top-1/2 size-4 -translate-y-1/2 text-[var(--text-muted)]" />
+      <ChevronDown className="pointer-events-none absolute right-3.5 top-1/2 size-4 -translate-y-1/2 text-[var(--text-muted)]" />
     </div>
   );
 }

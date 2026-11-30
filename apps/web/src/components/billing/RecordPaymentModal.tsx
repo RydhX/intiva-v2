@@ -68,32 +68,34 @@ export function RecordPaymentModal({
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
       <div
-        className="fixed inset-0 bg-[var(--brand-primary)]/30 backdrop-blur-[1px]"
+        className="fixed inset-0 bg-[#0E0F12]/30 backdrop-blur-[4px]"
         onClick={onClose}
       />
       <motion.div
-        initial={{ opacity: 0, scale: 0.98 }}
+        initial={{ opacity: 0, scale: 0.97 }}
         animate={{ opacity: 1, scale: 1 }}
         transition={ARCHITECTURAL_TRANSITION}
-        className="relative z-10 w-full max-w-[460px] overflow-hidden rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] shadow-md"
+        className="relative z-10 w-full max-w-[460px] overflow-hidden rounded-[20px] border border-black/[0.08] bg-white/95 shadow-[0_28px_80px_rgba(14,15,18,0.22)] backdrop-blur-2xl"
       >
-        <div className="flex h-14 items-center justify-between border-b border-[var(--border-subtle)] px-5">
-          <div className="flex items-center gap-2">
-            <CreditCard className="size-4 text-[var(--brand-accent)]" />
+        <div className="flex items-center justify-between border-b border-black/[0.06] p-6">
+          <div className="flex items-center gap-2.5">
+            <span className="flex size-9 items-center justify-center rounded-full bg-[var(--cobalt)]/12 text-[var(--cobalt)]">
+              <CreditCard className="size-4" />
+            </span>
             <div>
               <h2 className="type-section-header">Record Invoice Payment</h2>
-              <p className="font-mono-data text-[11px] text-[var(--text-muted)]">
+              <p className="font-mono-data text-[11.5px] text-[var(--text-muted)]">
                 {invoice.invoiceNumber}
               </p>
             </div>
           </div>
-          <Button variant="ghost" size="compactIcon" onClick={onClose} aria-label="Close modal">
+          <Button variant="outline" size="compactIcon" onClick={onClose} aria-label="Close modal">
             <X className="size-4" />
           </Button>
         </div>
 
         <form onSubmit={(e) => void handleSubmit(e)}>
-          <div className="space-y-4 p-5">
+          <div className="space-y-5 p-6">
             {error && (
               <div className="flex items-start gap-2 rounded-md border border-[var(--brand-danger-border)] bg-[var(--brand-danger-surface)] p-3 text-[12px] text-[var(--brand-danger-text)]">
                 <AlertCircle className="mt-0.5 size-4 shrink-0" />
@@ -206,11 +208,11 @@ export function RecordPaymentModal({
             </div>
           </div>
 
-          <div className="flex items-center justify-end gap-2 border-t border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-5 py-3">
-            <Button type="button" variant="outline" size="compact" onClick={onClose}>
+          <div className="flex items-center justify-end gap-2.5 border-t border-black/[0.06] bg-white/90 px-6 py-4">
+            <Button type="button" variant="outline" onClick={onClose}>
               Cancel
             </Button>
-            <Button type="submit" size="compact" disabled={submitting || isOverpayment}>
+            <Button type="submit" disabled={submitting || isOverpayment}>
               {submitting ? 'Recording...' : 'Record Payment'}
             </Button>
           </div>

@@ -784,7 +784,7 @@ export function OnboardingDetailPage() {
               <Select
                 value={uploadDocType}
                 onChange={(e) => setUploadDocType(e.target.value)}
-                className="h-8 w-40 text-[12px]"
+                className="h-9 w-44 text-[12.5px]"
               >
                 <option value="NIB">NIB</option>
                 <option value="AKTA_PENDIRIAN">AKTA PENDIRIAN</option>
@@ -792,7 +792,7 @@ export function OnboardingDetailPage() {
                 <option value="KTP_DIREKTUR">KTP DIREKTUR</option>
                 <option value="OTHER_SUPPORTING">OTHER</option>
               </Select>
-              <label className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-md border border-[var(--border-strong)] bg-[var(--bg-surface)] px-3 text-[12px] font-medium text-[var(--text-primary)] hover:bg-[var(--bg-elevated)]">
+              <label className="inline-flex h-9 cursor-pointer items-center gap-2 rounded-full border border-black/[0.12] bg-white px-4 text-[12.5px] font-medium text-[var(--ink)] shadow-xs transition-colors hover:border-black/[0.22]">
                 <FileUp className="size-3.5" />
                 <span>{uploading ? 'Uploading...' : 'Upload File'}</span>
                 <input

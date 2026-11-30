@@ -194,31 +194,31 @@ export function AssetInspectorDrawer({
   return (
     <motion.aside
       key="inspector-drawer"
-      initial={{ x: '100%' }}
-      animate={{ x: 0 }}
-      exit={{ x: '100%' }}
+      initial={{ x: '104%', opacity: 0.8 }}
+      animate={{ x: 0, opacity: 1 }}
+      exit={{ x: '104%', opacity: 0.8 }}
       transition={ARCHITECTURAL_TRANSITION}
       aria-label="Unit Inspector Drawer"
-      className="absolute right-0 top-0 bottom-0 z-20 flex w-full max-w-[420px] flex-col border-l border-[var(--border-subtle)] bg-[var(--bg-surface)] shadow-md"
+      className="absolute right-3 top-3 bottom-3 z-20 flex w-[calc(100%-24px)] max-w-[460px] flex-col overflow-hidden rounded-[20px] border border-black/[0.08] bg-white/94 shadow-[0_24px_64px_rgba(14,15,18,0.16)] backdrop-blur-2xl"
     >
       {/* Header */}
-      <div className="flex items-start justify-between gap-3 border-b border-[var(--border-subtle)] px-5 py-4">
-        <div className="min-w-0 space-y-1.5">
+      <div className="flex items-start justify-between gap-3 border-b border-black/[0.06] p-6">
+        <div className="min-w-0 space-y-2">
           <div className="flex items-center gap-2 flex-wrap">
-            <span className="font-mono-data text-[12px] font-semibold text-[var(--text-primary)] rounded border border-[var(--border-strong)] bg-[var(--bg-elevated)] px-2 py-0.5">
+            <span className="font-mono-data rounded-full border border-black/[0.12] bg-black/[0.04] px-3 py-0.5 text-[12px] font-semibold text-[var(--ink)]">
               {code}
             </span>
             <StatusBadge status={displayStatus} />
-            <Badge variant="neutral" className="font-mono-data text-[10px]">
+            <Badge variant="neutral" className="font-mono-data text-[10.5px]">
               {category}
               {subType ? ` · ${subType}` : ''}
             </Badge>
           </div>
-          <h2 className="text-[15px] font-semibold tracking-[-0.01em] text-[var(--text-primary)] truncate">
+          <h2 className="text-[17px] font-semibold tracking-[-0.02em] text-[var(--ink)] truncate">
             {name}
           </h2>
           {detail && (
-            <div className="flex items-center gap-1.5 text-[11px] text-[var(--text-muted)]">
+            <div className="flex items-center gap-1.5 text-[12px] text-[var(--text-muted)]">
               <Building2 className="size-3.5 shrink-0" />
               <span className="truncate">
                 {detail.buildingName ? `${detail.buildingName} · ` : ''}
@@ -229,7 +229,7 @@ export function AssetInspectorDrawer({
         </div>
 
         <Button
-          variant="ghost"
+          variant="outline"
           size="compactIcon"
           onClick={onClose}
           aria-label="Close inspector"
@@ -239,45 +239,45 @@ export function AssetInspectorDrawer({
       </div>
 
       {/* Scrollable Body */}
-      <div className="flex-1 space-y-5 overflow-y-auto px-5 py-4">
+      <div className="flex-1 space-y-6 overflow-y-auto p-6">
         {error && (
-          <div className="rounded-md border border-[var(--brand-danger-border)] bg-[var(--brand-danger-surface)] px-3 py-2 text-[12px] text-[var(--brand-danger-text)]">
+          <div className="rounded-[16px] border border-[var(--brand-danger-border)] bg-[var(--brand-danger-surface)] px-4 py-3 text-[12.5px] text-[var(--brand-danger-text)]">
             {error}
           </div>
         )}
 
         {/* Primary Telemetry Metrics */}
-        <div className="grid grid-cols-2 gap-3">
-          <div className="rounded-md border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3 py-2.5">
+        <div className="grid grid-cols-2 gap-3.5">
+          <div className="rounded-[16px] border border-black/[0.06] bg-[var(--canvas)]/70 p-4">
             <div className="type-micro-label">Floor Area</div>
-            <div className="mt-1 font-mono-data text-[16px] font-semibold text-[var(--text-primary)]">
+            <div className="mt-1.5 font-mono-data text-[18px] font-semibold text-[var(--ink)]">
               {areaSqm !== null ? formatAreaSqm(areaSqm) : '—'}
             </div>
           </div>
-          <div className="rounded-md border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3 py-2.5">
+          <div className="rounded-[16px] border border-black/[0.06] bg-[var(--canvas)]/70 p-4">
             <div className="type-micro-label">Base Rate / Mo</div>
-            <div className="mt-1 font-mono-data text-[15px] font-semibold text-[var(--text-primary)]">
+            <div className="mt-1.5 font-mono-data text-[16px] font-semibold text-[var(--ink)]">
               {basePriceIdr > 0 ? formatIdr(basePriceIdr) : '—'}
             </div>
           </div>
         </div>
 
         {/* Active Tenant & Contract Countdown */}
-        <section className="space-y-2">
+        <section className="space-y-2.5">
           <div className="flex items-center justify-between">
-            <span className="type-micro-label">Occupancy & Contract</span>
+            <span className="type-micro-label">Occupancy &amp; Contract</span>
             {svgPolygonId && (
-              <span className="font-mono-data text-[10px] text-[var(--text-muted)]">
+              <span className="font-mono-data rounded-full bg-black/[0.04] px-2.5 py-0.5 text-[10.5px] text-[var(--text-muted)]">
                 SVG #{svgPolygonId}
               </span>
             )}
           </div>
 
           {loading && !detail ? (
-            <div className="h-24 animate-pulse rounded-md border border-[var(--border-subtle)] bg-[var(--bg-elevated)]" />
+            <div className="h-28 animate-pulse rounded-[16px] bg-black/[0.05]" />
           ) : detail?.activeContract ? (
             <div
-              className="rounded-lg border p-3.5 space-y-2.5"
+              className="rounded-[18px] border border-black/[0.07] bg-white p-4 space-y-3 shadow-[0_4px_16px_rgba(14,15,18,0.03)]"
               style={
                 displayStatus === 'EXPIRING_SOON'
                   ? {
@@ -289,11 +289,11 @@ export function AssetInspectorDrawer({
             >
               <div className="flex items-start justify-between gap-2">
                 <div className="min-w-0">
-                  <div className="text-[13px] font-semibold text-[var(--text-primary)] truncate">
+                  <div className="text-[14px] font-semibold text-[var(--ink)] truncate">
                     {detail.activeContract.tenantName}
                   </div>
-                  <div className="mt-0.5 flex items-center gap-1.5 font-mono-data text-[11px] text-[var(--text-secondary)]">
-                    <FileText className="size-3 shrink-0" />
+                  <div className="mt-0.5 flex items-center gap-1.5 font-mono-data text-[11.5px] text-[var(--text-secondary)]">
+                    <FileText className="size-3.5 shrink-0" />
                     <span>{detail.activeContract.contractNumber}</span>
                     <span>·</span>
                     <span>{detail.activeContract.scheme}</span>
@@ -301,7 +301,7 @@ export function AssetInspectorDrawer({
                 </div>
 
                 <span
-                  className="inline-flex shrink-0 items-center gap-1 rounded-md border px-2 py-0.5 font-mono-data text-[11px] font-semibold"
+                  className="inline-flex shrink-0 items-center gap-1.5 rounded-full border px-2.5 py-1 font-mono-data text-[11px] font-semibold"
                   style={
                     displayStatus === 'EXPIRING_SOON'
                       ? {
@@ -327,30 +327,30 @@ export function AssetInspectorDrawer({
                 </span>
               </div>
 
-              <div className="grid grid-cols-2 gap-2 border-t border-[var(--border-subtle)]/80 pt-2.5 text-[12px]">
+              <div className="grid grid-cols-2 gap-3 border-t border-black/[0.06] pt-3 text-[12.5px]">
                 <div>
-                  <div className="text-[10px] uppercase tracking-[0.05em] text-[var(--text-muted)]">
+                  <div className="text-[10px] font-semibold uppercase tracking-[0.05em] text-[var(--text-muted)]">
                     Term Period
                   </div>
-                  <div className="font-mono-data text-[11px] text-[var(--text-primary)] mt-0.5">
+                  <div className="font-mono-data text-[11.5px] text-[var(--ink)] mt-0.5">
                     {formatDateShort(detail.activeContract.startDate)} →{' '}
                     {formatDateShort(detail.activeContract.endDate)}
                   </div>
                 </div>
                 <div>
-                  <div className="text-[10px] uppercase tracking-[0.05em] text-[var(--text-muted)]">
+                  <div className="text-[10px] font-semibold uppercase tracking-[0.05em] text-[var(--text-muted)]">
                     Agreed Value
                   </div>
-                  <div className="font-mono-data text-[11px] font-medium text-[var(--text-primary)] mt-0.5">
+                  <div className="font-mono-data text-[11.5px] font-semibold text-[var(--ink)] mt-0.5">
                     {formatIdr(detail.activeContract.agreedPriceIdr)}
                   </div>
                 </div>
               </div>
 
               {detail.activeContract.picName && (
-                <div className="flex items-center justify-between text-[11px] text-[var(--text-secondary)]">
-                  <span className="flex items-center gap-1">
-                    <User className="size-3 text-[var(--text-muted)]" />
+                <div className="flex items-center justify-between text-[12px] text-[var(--text-secondary)]">
+                  <span className="flex items-center gap-1.5">
+                    <User className="size-3.5 text-[var(--text-muted)]" />
                     PIC: {detail.activeContract.picName}
                   </span>
                   {detail.activeContract.picPhone && (
@@ -360,9 +360,9 @@ export function AssetInspectorDrawer({
               )}
             </div>
           ) : (
-            <div className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3.5 py-3 text-[12px] text-[var(--text-secondary)]">
+            <div className="rounded-[16px] border border-black/[0.06] bg-[var(--canvas)]/65 px-4 py-3.5 text-[13px] text-[var(--text-secondary)]">
               {displayStatus === 'AVAILABLE'
-                ? 'Unit is vacant and available for lease allocation.'
+                ? 'Unit is vacant and available for commercial lease allocation.'
                 : displayStatus === 'MAINTENANCE'
                   ? 'Unit is currently under maintenance hold.'
                   : displayStatus === 'RETIRED'
@@ -374,7 +374,7 @@ export function AssetInspectorDrawer({
 
         {/* Quick Status & Edit Actions (Admin / Internal) */}
         {canEdit && detail && (
-          <section className="space-y-2.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-3.5">
+          <section className="space-y-3 rounded-[18px] border border-black/[0.06] bg-[var(--canvas)]/70 p-4">
             <div className="flex items-center justify-between">
               <span className="type-micro-label">Quick Actions</span>
               <Button
@@ -388,7 +388,7 @@ export function AssetInspectorDrawer({
             </div>
 
             {!editMode ? (
-              <div className="grid grid-cols-2 gap-1.5">
+              <div className="grid grid-cols-2 gap-2">
                 {ASSET_STATUSES.map((st) => {
                   const isCurrent = detail.status === st;
                   const token = STATUS_TOKENS[st];
@@ -398,7 +398,7 @@ export function AssetInspectorDrawer({
                       type="button"
                       disabled={updatingStatus || isCurrent}
                       onClick={() => void handleStatusChange(st)}
-                      className="flex h-8 items-center justify-between rounded-md border px-2.5 text-[11px] font-medium transition-colors cursor-pointer disabled:cursor-default"
+                      className="flex h-9 items-center justify-between rounded-full border px-3.5 text-[12px] font-medium transition-all cursor-pointer disabled:cursor-default"
                       style={
                         isCurrent
                           ? {
@@ -407,37 +407,37 @@ export function AssetInspectorDrawer({
                               borderColor: token.badge.border,
                             }
                           : {
-                              backgroundColor: 'var(--bg-surface)',
+                              backgroundColor: '#FFFFFF',
                               color: 'var(--text-secondary)',
-                              borderColor: 'var(--border-subtle)',
+                              borderColor: 'rgba(14, 15, 18, 0.08)',
                             }
                       }
                     >
-                      <span className="flex items-center gap-1.5">
+                      <span className="flex items-center gap-2">
                         <span
-                          className="size-1.5 rounded-full"
-                          style={{ backgroundColor: token.map.stroke }}
+                          className="size-2 rounded-full"
+                          style={{ backgroundColor: token.map.fill }}
                         />
                         {token.label}
                       </span>
-                      {isCurrent && <Check className="size-3" />}
+                      {isCurrent && <Check className="size-3.5" />}
                     </button>
                   );
                 })}
               </div>
             ) : (
-              <form onSubmit={handleSaveEdit} className="space-y-2.5 pt-1">
+              <form onSubmit={handleSaveEdit} className="space-y-3 pt-1">
                 <div>
-                  <label className="type-micro-label mb-1 block">Unit Name</label>
+                  <label className="type-micro-label mb-1.5 block">Unit Name</label>
                   <Input
                     value={editName}
                     onChange={(e) => setEditName(e.target.value)}
                     required
                   />
                 </div>
-                <div className="grid grid-cols-2 gap-2">
+                <div className="grid grid-cols-2 gap-2.5">
                   <div>
-                    <label className="type-micro-label mb-1 block">Sub-Type</label>
+                    <label className="type-micro-label mb-1.5 block">Sub-Type</label>
                     <Input
                       value={editSubType}
                       onChange={(e) => setEditSubType(e.target.value)}
@@ -445,7 +445,7 @@ export function AssetInspectorDrawer({
                     />
                   </div>
                   <div>
-                    <label className="type-micro-label mb-1 block">Area (m²)</label>
+                    <label className="type-micro-label mb-1.5 block">Area (m²)</label>
                     <Input
                       type="number"
                       step="0.01"
@@ -456,7 +456,7 @@ export function AssetInspectorDrawer({
                   </div>
                 </div>
                 <div>
-                  <label className="type-micro-label mb-1 block">Base Rate (IDR)</label>
+                  <label className="type-micro-label mb-1.5 block">Base Rate (IDR)</label>
                   <Input
                     type="number"
                     min="0"
@@ -485,21 +485,21 @@ export function AssetInspectorDrawer({
         )}
 
         {/* Technical Specifications (JSONB specs) */}
-        <section className="space-y-2">
+        <section className="space-y-2.5">
           <div className="type-micro-label">Unit Specifications</div>
           {specEntries.length === 0 ? (
-            <div className="rounded-md border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3 py-2.5 text-[12px] text-[var(--text-muted)]">
+            <div className="rounded-[16px] border border-black/[0.06] bg-[var(--canvas)]/65 px-4 py-3 text-[13px] text-[var(--text-muted)]">
               No extended technical specifications recorded.
             </div>
           ) : (
-            <div className="divide-y divide-[var(--border-subtle)] rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)]">
+            <div className="divide-y divide-black/[0.05] overflow-hidden rounded-[16px] border border-black/[0.06] bg-white">
               {specEntries.map(([k, v]) => (
                 <div
                   key={k}
-                  className="flex items-center justify-between gap-3 px-3 py-2 text-[12px]"
+                  className="flex items-center justify-between gap-3 px-4 py-2.5 text-[13px]"
                 >
                   <span className="text-[var(--text-secondary)]">{formatSpecKey(k)}</span>
-                  <span className="font-mono-data text-right text-[var(--text-primary)] truncate max-w-[200px]">
+                  <span className="font-mono-data text-right font-medium text-[var(--ink)] truncate max-w-[210px]">
                     {formatSpecValue(v)}
                   </span>
                 </div>
@@ -509,7 +509,7 @@ export function AssetInspectorDrawer({
         </section>
 
         {/* Asset Activity History */}
-        <section className="space-y-2.5">
+        <section className="space-y-3">
           <div className="flex items-center justify-between">
             <span className="type-micro-label flex items-center gap-1.5">
               <History className="size-3.5" />
@@ -530,7 +530,7 @@ export function AssetInspectorDrawer({
           {showActivityForm && (
             <form
               onSubmit={handleAddActivity}
-              className="space-y-2.5 rounded-lg border border-[var(--border-strong)] bg-[var(--bg-canvas)] p-3"
+              className="space-y-3 rounded-[18px] border border-black/[0.10] bg-[var(--canvas)]/80 p-4"
             >
               <Select
                 value={activityType}
@@ -545,7 +545,7 @@ export function AssetInspectorDrawer({
               <Input
                 value={activityDesc}
                 onChange={(e) => setActivityDesc(e.target.value)}
-                placeholder="Describe inspection, handover, or maintenance work..."
+                placeholder="Describe inspection, handover, or maintenance..."
                 required
                 minLength={3}
               />
@@ -567,34 +567,34 @@ export function AssetInspectorDrawer({
 
           {loading && !detail ? (
             <div className="space-y-2">
-              <div className="h-12 animate-pulse rounded-md bg-[var(--bg-elevated)]" />
-              <div className="h-12 animate-pulse rounded-md bg-[var(--bg-elevated)]" />
+              <div className="h-14 animate-pulse rounded-[16px] bg-black/[0.05]" />
+              <div className="h-14 animate-pulse rounded-[16px] bg-black/[0.05]" />
             </div>
           ) : !detail || detail.activities.length === 0 ? (
-            <div className="rounded-md border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3 py-3 text-[12px] text-[var(--text-muted)]">
+            <div className="rounded-[16px] border border-black/[0.06] bg-[var(--canvas)]/65 px-4 py-3.5 text-[13px] text-[var(--text-muted)]">
               No activities logged for this asset yet.
             </div>
           ) : (
-            <div className="space-y-2">
+            <div className="space-y-2.5">
               {detail.activities.map((act) => (
                 <div
                   key={act.id}
-                  className="rounded-md border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3 py-2.5 space-y-1"
+                  className="rounded-[16px] border border-black/[0.06] bg-white px-4 py-3 space-y-1.5"
                 >
                   <div className="flex items-center justify-between gap-2">
                     <Badge variant="outline" className="font-mono-data text-[10px]">
                       {act.activityType}
                     </Badge>
-                    <span className="flex items-center gap-1 font-mono-data text-[10px] text-[var(--text-muted)]">
+                    <span className="flex items-center gap-1 font-mono-data text-[11px] text-[var(--text-muted)]">
                       <Clock className="size-3" />
                       {formatDateShort(act.performedAt)}
                     </span>
                   </div>
-                  <p className="text-[12px] leading-relaxed text-[var(--text-primary)]">
+                  <p className="text-[13px] leading-relaxed text-[var(--ink)]">
                     {act.description}
                   </p>
                   {act.performedByName && (
-                    <div className="text-[11px] text-[var(--text-muted)]">
+                    <div className="text-[11.5px] text-[var(--text-muted)]">
                       By {act.performedByName}
                     </div>
                   )}

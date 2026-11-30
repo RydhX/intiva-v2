@@ -23,9 +23,9 @@ function getCategoryIcon(category: NotificationItem['category']) {
 function getSeverityAccent(severity: NotificationItem['severity']) {
   if (severity === 'danger') {
     return {
-      bg: 'var(--status-maintenance-bg)',
-      text: 'var(--status-maintenance-text)',
-      border: 'var(--status-maintenance-border)',
+      bg: 'var(--status-overdue-bg)',
+      text: 'var(--status-overdue-text)',
+      border: 'var(--status-overdue-border)',
     };
   }
   if (severity === 'warning') {
@@ -91,7 +91,7 @@ export function NotificationsBell() {
       <Button
         type="button"
         variant="outline"
-        size="compactIcon"
+        size="icon"
         onClick={() => {
           const next = !open;
           setOpen(next);
@@ -99,12 +99,12 @@ export function NotificationsBell() {
         }}
         aria-label={`Notifications (${unreadCount} actionable)`}
         aria-expanded={open}
-        className="relative"
+        className="relative border-black/[0.08] bg-white/88 shadow-[0_4px_16px_rgba(14,15,18,0.04)] backdrop-blur-md"
       >
-        <Bell className="pointer-events-none size-3.5" />
+        <Bell className="pointer-events-none size-4" />
         {unreadCount > 0 && (
           <span
-            className="pointer-events-none font-mono-data absolute -right-1.5 -top-1.5 flex h-4 min-w-4 items-center justify-center rounded-full border border-[var(--bg-surface)] px-1 text-[10px] font-semibold text-[var(--bg-surface)]"
+            className="pointer-events-none font-mono-data absolute -right-1 -top-1 flex h-4.5 min-w-4.5 items-center justify-center rounded-full border-2 border-white px-1 text-[10px] font-semibold text-white"
             style={{ backgroundColor: 'var(--brand-danger)' }}
           >
             {unreadCount > 99 ? '99+' : unreadCount}
@@ -116,15 +116,13 @@ export function NotificationsBell() {
         <div
           role="dialog"
           aria-label="Actionable notifications"
-          className="absolute right-0 top-10 z-50 w-[360px] max-w-[calc(100vw-24px)] rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] shadow-md"
+          className="absolute right-0 top-12 z-50 w-[380px] max-w-[calc(100vw-24px)] overflow-hidden rounded-[20px] border border-black/[0.08] bg-white/95 shadow-[0_20px_60px_rgba(14,15,18,0.14)] backdrop-blur-2xl"
         >
-          <div className="flex items-center justify-between border-b border-[var(--border-subtle)] px-3.5 py-2.5">
+          <div className="flex items-center justify-between border-b border-black/[0.05] px-5 py-4">
             <div>
-              <div className="text-[13px] font-semibold text-[var(--text-primary)]">
-                Action Center
-              </div>
-              <div className="font-mono-data text-[10px] uppercase tracking-[0.06em] text-[var(--text-muted)]">
-                {unreadCount} active item{unreadCount === 1 ? '' : 's'}
+              <div className="text-[14px] font-semibold text-[var(--ink)]">Action Center</div>
+              <div className="font-mono-data text-[10.5px] uppercase tracking-[0.06em] text-[var(--text-muted)]">
+                {unreadCount} actionable item{unreadCount === 1 ? '' : 's'}
               </div>
             </div>
             <Button
@@ -140,45 +138,31 @@ export function NotificationsBell() {
           </div>
 
           {data && (
-            <div className="grid grid-cols-4 gap-1 border-b border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3 py-2 text-center">
-              <div className="rounded border border-[var(--border-subtle)] bg-[var(--bg-surface)] py-1">
-                <div className="font-mono-data text-[12px] font-semibold text-[var(--text-primary)]">
-                  {data.counts.inquiryReview}
+            <div className="grid grid-cols-4 gap-1.5 border-b border-black/[0.05] bg-black/[0.02] px-4 py-3 text-center">
+              {[
+                { label: 'Inquiry', value: data.counts.inquiryReview },
+                { label: 'Pending', value: data.counts.contractPendingSignature },
+                { label: 'Expiring', value: data.counts.contractExpiringSoon },
+                { label: 'Overdue', value: data.counts.invoiceOverdue },
+              ].map((stat) => (
+                <div
+                  key={stat.label}
+                  className="rounded-[12px] border border-black/[0.05] bg-white py-1.5"
+                >
+                  <div className="font-mono-data text-[13px] font-semibold text-[var(--ink)]">
+                    {stat.value}
+                  </div>
+                  <div className="text-[9.5px] font-medium uppercase tracking-[0.05em] text-[var(--text-muted)]">
+                    {stat.label}
+                  </div>
                 </div>
-                <div className="text-[9px] uppercase tracking-[0.05em] text-[var(--text-muted)]">
-                  Inquiry
-                </div>
-              </div>
-              <div className="rounded border border-[var(--border-subtle)] bg-[var(--bg-surface)] py-1">
-                <div className="font-mono-data text-[12px] font-semibold text-[var(--text-primary)]">
-                  {data.counts.contractPendingSignature}
-                </div>
-                <div className="text-[9px] uppercase tracking-[0.05em] text-[var(--text-muted)]">
-                  Pending
-                </div>
-              </div>
-              <div className="rounded border border-[var(--border-subtle)] bg-[var(--bg-surface)] py-1">
-                <div className="font-mono-data text-[12px] font-semibold text-[var(--text-primary)]">
-                  {data.counts.contractExpiringSoon}
-                </div>
-                <div className="text-[9px] uppercase tracking-[0.05em] text-[var(--text-muted)]">
-                  Expiring
-                </div>
-              </div>
-              <div className="rounded border border-[var(--border-subtle)] bg-[var(--bg-surface)] py-1">
-                <div className="font-mono-data text-[12px] font-semibold text-[var(--text-primary)]">
-                  {data.counts.invoiceOverdue}
-                </div>
-                <div className="text-[9px] uppercase tracking-[0.05em] text-[var(--text-muted)]">
-                  Overdue
-                </div>
-              </div>
+              ))}
             </div>
           )}
 
-          <div className="max-h-[340px] divide-y divide-[var(--border-subtle)] overflow-y-auto">
+          <div className="max-h-[340px] divide-y divide-black/[0.05] overflow-y-auto">
             {!data || data.items.length === 0 ? (
-              <div className="px-4 py-8 text-center text-[12px] text-[var(--text-muted)]">
+              <div className="px-5 py-9 text-center text-[13px] text-[var(--text-muted)]">
                 All clear — no pending inquiries, expiring contracts, or overdue invoices.
               </div>
             ) : (
@@ -193,10 +177,10 @@ export function NotificationsBell() {
                       setOpen(false);
                       navigate(item.href);
                     }}
-                    className="flex w-full items-start gap-2.5 px-3.5 py-2.5 text-left transition-colors hover:bg-[var(--bg-elevated)] cursor-pointer"
+                    className="flex w-full items-start gap-3 px-5 py-3.5 text-left transition-colors hover:bg-black/[0.025] cursor-pointer"
                   >
                     <span
-                      className="mt-0.5 flex size-6 shrink-0 items-center justify-center rounded-md border"
+                      className="mt-0.5 flex size-7 shrink-0 items-center justify-center rounded-full border"
                       style={{
                         backgroundColor: colors.bg,
                         color: colors.text,
@@ -206,10 +190,10 @@ export function NotificationsBell() {
                       <Icon className="size-3.5" />
                     </span>
                     <div className="min-w-0 flex-1">
-                      <div className="truncate text-[12px] font-medium text-[var(--text-primary)]">
+                      <div className="truncate text-[13px] font-medium text-[var(--ink)]">
                         {item.title}
                       </div>
-                      <div className="mt-0.5 line-clamp-2 text-[11px] text-[var(--text-secondary)]">
+                      <div className="mt-0.5 line-clamp-2 text-[12px] text-[var(--text-secondary)]">
                         {item.description}
                       </div>
                     </div>

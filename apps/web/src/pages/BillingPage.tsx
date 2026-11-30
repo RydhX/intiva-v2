@@ -4,6 +4,7 @@ import {
   formatIdr,
   formatPercent,
 } from '@intiva/shared';
+import { AnimatePresence } from 'framer-motion';
 import { CreditCard, Download, Eye, Receipt, Search } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
@@ -114,12 +115,12 @@ export function BillingPage() {
       : 0;
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-6">
       {/* Header */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
+      <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <h1 className="type-page-title">Billing &amp; Payment Ledger</h1>
-          <p className="type-body mt-0.5">
+          <p className="type-body mt-1">
             Transactional IDR invoice ledger with live overdue derivation, partial settlements, and PDF statements.
           </p>
         </div>
@@ -131,56 +132,56 @@ export function BillingPage() {
       </div>
 
       {/* KPI Strip */}
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+      <div className="grid grid-cols-2 gap-6 lg:grid-cols-4">
         <Card>
-          <CardContent className="p-4">
+          <CardContent className="p-5">
             <div className="type-micro-label">Total Invoiced</div>
-            <div className="font-mono-data mt-1 text-[20px] font-semibold">
+            <div className="font-mono-data mt-2 text-[24px] font-bold tracking-[-0.02em]">
               {formatIdr(summary.totalInvoicedIdr, { compact: true })}
             </div>
-            <div className="font-mono-data text-[11px] text-[var(--text-muted)]">
+            <div className="font-mono-data mt-0.5 text-[11.5px] text-[var(--text-muted)]">
               {formatIdr(summary.totalInvoicedIdr)}
             </div>
           </CardContent>
         </Card>
         <Card>
-          <CardContent className="p-4">
+          <CardContent className="p-5">
             <div className="type-micro-label">Total Collected</div>
-            <div className="font-mono-data mt-1 text-[20px] font-semibold text-[var(--status-available-text)]">
+            <div className="font-mono-data mt-2 text-[24px] font-bold tracking-[-0.02em] text-[var(--status-available-text)]">
               {formatIdr(summary.totalPaidIdr, { compact: true })}
             </div>
-            <div className="font-mono-data text-[11px] text-[var(--text-muted)]">
+            <div className="font-mono-data mt-0.5 text-[11.5px] text-[var(--text-muted)]">
               {formatPercent(collectionRate)} collection rate
             </div>
           </CardContent>
         </Card>
         <Card>
-          <CardContent className="p-4">
+          <CardContent className="p-5">
             <div className="type-micro-label">Outstanding Balance</div>
-            <div className="font-mono-data mt-1 text-[20px] font-semibold">
+            <div className="font-mono-data mt-2 text-[24px] font-bold tracking-[-0.02em]">
               {formatIdr(summary.totalOutstandingIdr, { compact: true })}
             </div>
-            <div className="font-mono-data text-[11px] text-[var(--text-muted)]">
+            <div className="font-mono-data mt-0.5 text-[11.5px] text-[var(--text-muted)]">
               {formatIdr(summary.totalOutstandingIdr)}
             </div>
           </CardContent>
         </Card>
         <Card>
-          <CardContent className="p-4">
+          <CardContent className="p-5">
             <div className="type-micro-label">Overdue Exposure</div>
-            <div className="font-mono-data mt-1 text-[20px] font-semibold text-[var(--status-maintenance-text)]">
+            <div className="font-mono-data mt-2 text-[24px] font-bold tracking-[-0.02em] text-[var(--status-overdue-text)]">
               {formatIdr(summary.overdueAmountIdr, { compact: true })}
             </div>
-            <div className="font-mono-data text-[11px] text-[var(--text-muted)]">
+            <div className="font-mono-data mt-0.5 text-[11.5px] text-[var(--text-muted)]">
               {summary.overdueCount} overdue invoice(s)
             </div>
           </CardContent>
         </Card>
       </div>
 
-      {/* Filter Bar & Ledger Table */}
-      <Card>
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--border-subtle)] p-4">
+      {/* Pill Filter Bar & Ledger Table */}
+      <Card className="overflow-hidden">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-black/[0.05] p-5">
           <div className="flex flex-wrap items-center gap-1.5">
             {INVOICE_TABS.map((tab) => {
               const active = statusFilter === tab.key;
@@ -189,16 +190,16 @@ export function BillingPage() {
                   key={tab.key || 'all'}
                   type="button"
                   onClick={() => setStatusTab(tab.key)}
-                  className={`inline-flex h-8 items-center gap-1.5 rounded-md border px-2.5 text-[12px] font-medium transition-colors ${
+                  className={`inline-flex h-9 items-center gap-2 rounded-full border px-4 text-[13px] font-medium transition-all cursor-pointer ${
                     active
-                      ? 'border-[var(--brand-primary)] bg-[var(--brand-primary)] text-[var(--bg-surface)]'
-                      : 'border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[var(--text-secondary)] hover:bg-[var(--bg-elevated)]'
+                      ? 'border-[var(--ink)] bg-[var(--ink)] text-white shadow-sm'
+                      : 'border-black/[0.08] bg-white/80 text-[var(--text-secondary)] hover:border-black/[0.18] hover:text-[var(--ink)]'
                   }`}
                 >
                   <span>{tab.label}</span>
                   <span
-                    className={`font-mono-data text-[10px] ${
-                      active ? 'opacity-80' : 'text-[var(--text-muted)]'
+                    className={`font-mono-data rounded-full px-1.5 py-0.25 text-[10.5px] ${
+                      active ? 'bg-white/18 text-white' : 'bg-black/[0.05] text-[var(--text-muted)]'
                     }`}
                   >
                     {countForTab(tab.key)}
@@ -208,19 +209,19 @@ export function BillingPage() {
             })}
           </div>
 
-          <div className="relative w-full sm:w-72">
-            <Search className="pointer-events-none absolute left-3 top-1/2 size-3.5 -translate-y-1/2 text-[var(--text-muted)]" />
+          <div className="relative w-full sm:w-76">
+            <Search className="pointer-events-none absolute left-4 top-1/2 size-4 -translate-y-1/2 text-[var(--text-muted)]" />
             <Input
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder="Search invoice no., contract, tenant..."
-              className="h-8 pl-9 text-[12px]"
+              className="pl-10"
             />
           </div>
         </div>
 
         {error && (
-          <div className="border-b border-[var(--brand-danger-border)] bg-[var(--brand-danger-surface)] px-4 py-3 text-[12px] text-[var(--brand-danger-text)]">
+          <div className="border-b border-[var(--brand-danger-border)] bg-[var(--brand-danger-surface)] px-5 py-3 text-[13px] text-[var(--brand-danger-text)]">
             {error}
           </div>
         )}
@@ -239,14 +240,16 @@ export function BillingPage() {
           </TableHeader>
           <TableBody>
             {loading ? (
-              <TableRow>
-                <TableCell colSpan={7} className="py-10 text-center text-[var(--text-muted)]">
-                  Loading billing ledger...
-                </TableCell>
-              </TableRow>
+              Array.from({ length: 4 }).map((_, idx) => (
+                <TableRow key={idx}>
+                  <TableCell colSpan={7}>
+                    <div className="h-6 w-full animate-pulse rounded-full bg-black/[0.04]" />
+                  </TableCell>
+                </TableRow>
+              ))
             ) : invoices.length === 0 ? (
               <TableRow>
-                <TableCell colSpan={7} className="py-10 text-center text-[var(--text-muted)]">
+                <TableCell colSpan={7} className="py-12 text-center text-[var(--text-muted)]">
                   <div className="flex flex-col items-center gap-2">
                     <Receipt className="size-5 opacity-50" />
                     <span>No invoices match the selected filter.</span>
@@ -262,27 +265,27 @@ export function BillingPage() {
                   inv.status !== 'DRAFT';
                 return (
                   <TableRow key={inv.id}>
-                    <TableCell>
+                    <TableCell className="whitespace-nowrap">
                       <button
                         type="button"
                         onClick={() => setInspectInvoiceId(inv.id)}
-                        className="font-mono-data text-left text-[12px] font-semibold text-[var(--text-primary)] hover:text-[var(--brand-accent)] hover:underline"
+                        className="font-mono-data text-left text-[13px] font-semibold text-[var(--ink)] hover:text-[var(--cobalt)] hover:underline cursor-pointer"
                       >
                         {inv.invoiceNumber}
                       </button>
-                      <div className="font-mono-data text-[11px] text-[var(--text-muted)]">
+                      <div className="font-mono-data text-[11.5px] text-[var(--text-muted)]">
                         {inv.contractNumber} · #{inv.installmentNo}
                       </div>
                     </TableCell>
-                    <TableCell>
+                    <TableCell className="max-w-[210px]">
                       {user?.role === 'client' ? (
-                        <span className="text-[12px] font-medium text-[var(--text-primary)]">
+                        <span className="block truncate text-[13.5px] font-medium text-[var(--ink)]">
                           {inv.tenantName}
                         </span>
                       ) : (
                         <Link
                           to={`/tenants/${inv.tenantId}`}
-                          className="text-[12px] font-medium text-[var(--text-primary)] hover:text-[var(--brand-accent)] hover:underline"
+                          className="block truncate text-[13.5px] font-medium text-[var(--ink)] hover:text-[var(--cobalt)] hover:underline"
                         >
                           {inv.tenantName}
                         </Link>
@@ -298,32 +301,32 @@ export function BillingPage() {
                         }
                       />
                     </TableCell>
-                    <TableCell className="font-mono-data text-[12px]">
+                    <TableCell className="font-mono-data text-[12.5px] whitespace-nowrap">
                       <div
                         className={
                           inv.isOverdue
-                            ? 'font-medium text-[var(--status-maintenance-text)]'
-                            : 'text-[var(--text-primary)]'
+                            ? 'font-semibold text-[var(--status-overdue-text)]'
+                            : 'text-[var(--ink)]'
                         }
                       >
                         {formatDateShort(inv.dueDate)}
                       </div>
-                      <div className="text-[11px] text-[var(--text-muted)]">
+                      <div className="text-[11.5px] text-[var(--text-muted)]">
                         Issued {formatDateShort(inv.issueDate)}
                       </div>
                     </TableCell>
-                    <TableCell className="text-right font-mono-data font-medium">
+                    <TableCell className="text-right font-mono-data font-semibold whitespace-nowrap">
                       {formatIdr(inv.totalIdr)}
                     </TableCell>
-                    <TableCell className="text-right font-mono-data">
-                      <div className="text-[var(--status-available-text)]">
+                    <TableCell className="text-right font-mono-data whitespace-nowrap">
+                      <div className="font-medium text-[var(--status-available-text)]">
                         {formatIdr(inv.paidIdr)}
                       </div>
-                      <div className="text-[11px] text-[var(--text-muted)]">
+                      <div className="text-[11.5px] text-[var(--text-muted)]">
                         Bal: {formatIdr(inv.remainingIdr)}
                       </div>
                     </TableCell>
-                    <TableCell className="text-right">
+                    <TableCell className="text-right whitespace-nowrap">
                       <div className="inline-flex items-center justify-end gap-1.5">
                         {canPay && (
                           <Button
@@ -343,21 +346,21 @@ export function BillingPage() {
                           <Eye className="size-3.5" />
                           History
                         </Button>
-                        <a
-                          href={api.getInvoicePdfUrl(inv.id)}
-                          target="_blank"
-                          rel="noreferrer"
-                          className="inline-flex"
-                          title="Download PDF Invoice"
+                        <Button
+                          asChild
+                          variant="ghost"
+                          size="compactIcon"
+                          aria-label={`Download PDF ${inv.invoiceNumber}`}
                         >
-                          <Button
-                            variant="ghost"
-                            size="compactIcon"
-                            aria-label={`Download PDF ${inv.invoiceNumber}`}
+                          <a
+                            href={api.getInvoicePdfUrl(inv.id)}
+                            target="_blank"
+                            rel="noreferrer"
+                            title="Download PDF Invoice"
                           >
                             <Download className="size-3.5" />
-                          </Button>
-                        </a>
+                          </a>
+                        </Button>
                       </div>
                     </TableCell>
                   </TableRow>
@@ -368,25 +371,29 @@ export function BillingPage() {
         </Table>
       </Card>
 
-      {paymentTarget && (
-        <RecordPaymentModal
-          invoice={paymentTarget}
-          onClose={() => setPaymentTarget(null)}
-          onRecorded={() => {
-            void loadInvoices();
-            setRefreshCounter((c) => c + 1);
-          }}
-        />
-      )}
+      <AnimatePresence>
+        {paymentTarget && (
+          <RecordPaymentModal
+            invoice={paymentTarget}
+            onClose={() => setPaymentTarget(null)}
+            onRecorded={() => {
+              void loadInvoices();
+              setRefreshCounter((c) => c + 1);
+            }}
+          />
+        )}
+      </AnimatePresence>
 
-      {inspectInvoiceId && (
-        <InvoiceDetailDrawer
-          invoiceId={inspectInvoiceId}
-          refreshTrigger={refreshCounter}
-          onClose={() => setInspectInvoiceId(null)}
-          onOpenRecordPayment={(inv) => setPaymentTarget(inv)}
-        />
-      )}
+      <AnimatePresence>
+        {inspectInvoiceId && (
+          <InvoiceDetailDrawer
+            invoiceId={inspectInvoiceId}
+            refreshTrigger={refreshCounter}
+            onClose={() => setInspectInvoiceId(null)}
+            onOpenRecordPayment={(inv) => setPaymentTarget(inv)}
+          />
+        )}
+      </AnimatePresence>
     </div>
   );
 }

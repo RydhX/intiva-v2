@@ -144,12 +144,12 @@ export function AssetsDirectoryPage() {
   const summary = data?.summary;
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-6">
       {/* Page Header */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
+      <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <h1 className="type-page-title">Assets & Units</h1>
-          <p className="mt-0.5 text-[13px] text-[var(--text-secondary)]">
+          <h1 className="type-page-title">Assets &amp; Units</h1>
+          <p className="type-body mt-1">
             Polymorphic registry of leasable spaces, building facilities, and equipment synced with
             PostGIS.
           </p>
@@ -167,65 +167,65 @@ export function AssetsDirectoryPage() {
         )}
       </div>
 
-      {/* KPI Telemetry Strip (100% live from PostgreSQL summary) */}
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <Card className="px-4 py-3">
+      {/* KPI Telemetry Strip */}
+      <div className="grid grid-cols-2 gap-6 lg:grid-cols-4">
+        <Card className="p-5">
           <div className="type-micro-label">Matching Assets</div>
-          <div className="mt-1 font-mono-data text-[20px] font-semibold text-[var(--text-primary)]">
+          <div className="mt-2 font-mono-data text-[24px] font-bold tracking-[-0.02em] text-[var(--ink)]">
             {summary ? summary.total : '—'}
           </div>
-          <div className="mt-0.5 text-[11px] text-[var(--text-muted)]">
+          <div className="mt-1 text-[12px] text-[var(--text-muted)]">
             Across filtered scope
           </div>
         </Card>
 
-        <Card className="px-4 py-3">
+        <Card className="p-5">
           <div className="type-micro-label">Total Net Area</div>
-          <div className="mt-1 font-mono-data text-[20px] font-semibold text-[var(--text-primary)]">
+          <div className="mt-2 font-mono-data text-[24px] font-bold tracking-[-0.02em] text-[var(--ink)]">
             {summary ? formatAreaSqm(summary.totalAreaSqm) : '—'}
           </div>
-          <div className="mt-0.5 text-[11px] text-[var(--text-muted)]">
+          <div className="mt-1 text-[12px] text-[var(--text-muted)]">
             Spatial inventory
           </div>
         </Card>
 
-        <Card className="px-4 py-3">
+        <Card className="p-5">
           <div className="type-micro-label">Available / Vacant</div>
-          <div className="mt-1 font-mono-data text-[20px] font-semibold text-[var(--text-primary)]">
+          <div className="mt-2 font-mono-data text-[24px] font-bold tracking-[-0.02em] text-[var(--status-available-text)]">
             {summary ? summary.available : '—'}
           </div>
-          <div className="mt-0.5 text-[11px] text-[var(--text-muted)]">
+          <div className="mt-1 text-[12px] text-[var(--text-muted)]">
             Ready for allocation
           </div>
         </Card>
 
-        <Card className="px-4 py-3">
+        <Card className="p-5">
           <div className="type-micro-label">Occupied · Expiring ≤30d</div>
-          <div className="mt-1 flex items-baseline gap-2 font-mono-data">
-            <span className="text-[20px] font-semibold text-[var(--text-primary)]">
+          <div className="mt-2 flex items-baseline gap-2 font-mono-data">
+            <span className="text-[24px] font-bold tracking-[-0.02em] text-[var(--ink)]">
               {summary ? summary.occupied : '—'}
             </span>
-            <span className="text-[12px] text-[var(--text-muted)]">
+            <span className="text-[12.5px] text-[var(--status-expiring-text)]">
               ({summary ? summary.expiringSoon : 0} expiring)
             </span>
           </div>
-          <div className="mt-0.5 text-[11px] text-[var(--text-muted)]">
+          <div className="mt-1 text-[12px] text-[var(--text-muted)]">
             {summary ? `${summary.maintenance} in maintenance` : 'Live contract state'}
           </div>
         </Card>
       </div>
 
-      {/* Filter Bar */}
-      <Card className="p-3.5">
-        <div className="grid grid-cols-1 gap-2.5 md:grid-cols-2 lg:grid-cols-[1.5fr_1fr_1fr_0.9fr_1fr_auto]">
+      {/* Frosted Pill Filter Bar */}
+      <Card className="p-4">
+        <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-[1.5fr_1fr_1fr_0.9fr_0.95fr_auto]">
           <div className="relative">
-            <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-[var(--text-muted)]" />
+            <Search className="pointer-events-none absolute left-4 top-1/2 size-4 -translate-y-1/2 text-[var(--text-muted)]" />
             <Input
               type="search"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder="Search code, name, sub-type, tenant..."
-              className="pl-9"
+              className="pl-10"
             />
           </div>
 
@@ -286,22 +286,20 @@ export function AssetsDirectoryPage() {
 
           {hasActiveFilters && (
             <Button variant="outline" onClick={resetFilters} title="Clear all filters">
-              <RotateCcw className="size-3.5" />
+              <RotateCcw className="size-4" />
               Reset
             </Button>
           )}
         </div>
       </Card>
 
-      {/* High-Density Asset Data Table */}
+      {/* Airy Asset Data Table (Zero Clipped Columns at 1366px) */}
       <Card className="overflow-hidden">
         <Table>
           <TableHeader>
             <TableRow>
               <TableHead>Code</TableHead>
-              <TableHead>Asset Name</TableHead>
-              <TableHead>Location</TableHead>
-              <TableHead>Category</TableHead>
+              <TableHead>Asset &amp; Location</TableHead>
               <TableHead className="text-right">Area</TableHead>
               <TableHead className="text-right">Base Rate / Mo</TableHead>
               <TableHead>Status</TableHead>
@@ -313,14 +311,14 @@ export function AssetsDirectoryPage() {
             {loading && !data ? (
               Array.from({ length: 6 }).map((_, idx) => (
                 <TableRow key={idx}>
-                  <TableCell colSpan={9}>
-                    <div className="h-5 w-full animate-pulse rounded bg-[var(--bg-elevated)]" />
+                  <TableCell colSpan={7}>
+                    <div className="h-6 w-full animate-pulse rounded-full bg-black/[0.04]" />
                   </TableCell>
                 </TableRow>
               ))
             ) : !data || data.items.length === 0 ? (
               <TableRow>
-                <TableCell colSpan={9} className="py-10 text-center text-[var(--text-muted)]">
+                <TableCell colSpan={7} className="py-12 text-center text-[var(--text-muted)]">
                   No assets matched the current filter criteria.
                 </TableCell>
               </TableRow>
@@ -330,28 +328,19 @@ export function AssetsDirectoryPage() {
                   <TableCell className="font-mono-data font-semibold whitespace-nowrap">
                     {asset.code}
                   </TableCell>
-                  <TableCell className="max-w-[180px]">
-                    <div className="truncate font-medium text-[var(--text-primary)]">
-                      {asset.name}
-                    </div>
-                    {asset.subType && (
-                      <div className="font-mono-data text-[10px] text-[var(--text-muted)]">
-                        {asset.subType}
-                      </div>
-                    )}
-                  </TableCell>
-                  <TableCell className="whitespace-nowrap">
-                    <div className="flex items-center gap-1 text-[12px] text-[var(--text-secondary)]">
-                      <Building2 className="size-3 shrink-0 text-[var(--text-muted)]" />
-                      <span className="font-mono-data text-[11px] font-medium text-[var(--text-primary)]">
+                  <TableCell className="max-w-[260px]">
+                    <div className="truncate font-medium text-[var(--ink)]">{asset.name}</div>
+                    <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[11.5px] text-[var(--text-muted)]">
+                      <span className="inline-flex items-center gap-1 font-mono-data text-[var(--text-secondary)]">
+                        <Building2 className="size-3 shrink-0 text-[var(--text-muted)]" />
                         {asset.locationCode}
                       </span>
+                      <span>·</span>
+                      <Badge variant="neutral" className="font-mono-data text-[10px]">
+                        {asset.category}
+                        {asset.subType ? ` · ${asset.subType}` : ''}
+                      </Badge>
                     </div>
-                  </TableCell>
-                  <TableCell>
-                    <Badge variant="neutral" className="font-mono-data text-[10px]">
-                      {asset.category}
-                    </Badge>
                   </TableCell>
                   <TableCell className="text-right font-mono-data whitespace-nowrap">
                     {asset.areaSqm !== null ? formatAreaSqm(asset.areaSqm) : '—'}
@@ -365,11 +354,11 @@ export function AssetsDirectoryPage() {
                   <TableCell className="max-w-[200px]">
                     {asset.tenantName ? (
                       <div>
-                        <div className="truncate text-[12px] font-medium text-[var(--text-primary)]">
+                        <div className="truncate text-[13.5px] font-medium text-[var(--ink)]">
                           {asset.tenantName}
                         </div>
                         {asset.daysUntilExpiry !== null && (
-                          <div className="font-mono-data text-[10px] text-[var(--text-muted)]">
+                          <div className="font-mono-data text-[11px] text-[var(--text-muted)]">
                             {asset.daysUntilExpiry >= 0
                               ? `${asset.daysUntilExpiry}d remaining`
                               : `${Math.abs(asset.daysUntilExpiry)}d past end`}
@@ -377,7 +366,7 @@ export function AssetsDirectoryPage() {
                         )}
                       </div>
                     ) : (
-                      <span className="text-[12px] text-[var(--text-muted)]">—</span>
+                      <span className="text-[13px] text-[var(--text-muted)]">—</span>
                     )}
                   </TableCell>
                   <TableCell className="text-right whitespace-nowrap">
@@ -389,7 +378,7 @@ export function AssetsDirectoryPage() {
                           onClick={() => handleLocateOnMap(asset)}
                           title="Locate polygon on Spatial Map"
                         >
-                          <MapPin className="size-3.5 text-[var(--brand-accent)]" />
+                          <MapPin className="size-3.5 text-[var(--cobalt)]" />
                           Locate
                         </Button>
                       )}

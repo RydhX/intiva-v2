@@ -103,16 +103,16 @@ const TABLE_SPECIMEN_ROWS: SpecimenRow[] = [
 ];
 
 const SURFACE_TOKENS = [
-  { name: '--bg-canvas', role: 'App shell background', cssVar: 'var(--bg-canvas)' },
-  { name: '--bg-surface', role: 'Cards, tables, sidebars, drawers', cssVar: 'var(--bg-surface)' },
-  { name: '--bg-elevated', role: 'Hover rows, secondary pills, inputs', cssVar: 'var(--bg-elevated)' },
-  { name: '--border-subtle', role: 'Default 1px structural dividers', cssVar: 'var(--border-subtle)' },
-  { name: '--border-strong', role: 'Interactive inputs & active borders', cssVar: 'var(--border-strong)' },
-  { name: '--text-primary', role: 'Primary architectural ink', cssVar: 'var(--text-primary)' },
-  { name: '--text-secondary', role: 'Secondary UI labels & body', cssVar: 'var(--text-secondary)' },
-  { name: '--text-muted', role: 'Micro labels & muted metadata', cssVar: 'var(--text-muted)' },
-  { name: '--brand-primary', role: 'Primary action surface', cssVar: 'var(--brand-primary)' },
-  { name: '--brand-accent', role: 'Selection, focus rings, map outline', cssVar: 'var(--brand-accent)' },
+  { name: '--ink', role: 'Primary ink & active pill (#0E0F12)', cssVar: 'var(--ink)' },
+  { name: '--canvas', role: 'Ambient stone-ivory canvas (#F2F2EF)', cssVar: 'var(--canvas)' },
+  { name: '--ambient-mint', role: 'Top-right soft radial wash (#D6F1E0)', cssVar: 'var(--ambient-mint)' },
+  { name: '--ambient-lilac', role: 'Bottom-left soft radial wash (#EBDDF6)', cssVar: 'var(--ambient-lilac)' },
+  { name: '--ambient-mist', role: 'Bottom-right soft radial wash (#DCE3F3)', cssVar: 'var(--ambient-mist)' },
+  { name: '--emerald', role: 'Collected / Available (#18C964)', cssVar: 'var(--emerald)' },
+  { name: '--cobalt', role: 'Occupancy / Selection (#2E5BFF)', cssVar: 'var(--cobalt)' },
+  { name: '--magenta', role: 'Risk / Maintenance (#C02FD8)', cssVar: 'var(--magenta)' },
+  { name: '--bg-surface', role: 'Frosted card surface (#FFFFFF)', cssVar: 'var(--bg-surface)' },
+  { name: '--text-muted', role: 'Micro labels & metadata (#747A8A)', cssVar: 'var(--text-muted)' },
 ] as const;
 
 export function DesignSystemPage() {
@@ -131,19 +131,19 @@ export function DesignSystemPage() {
   return (
     <div className="space-y-6">
       {/* Page Header */}
-      <div className="flex flex-col gap-3 border-b border-[var(--border-subtle)] pb-5 sm:flex-row sm:items-end sm:justify-between">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <div className="space-y-1">
           <div className="flex items-center gap-2">
-            <span className="type-micro-label">INTIVA v2 · Phase 0 Verification</span>
+            <span className="type-micro-label">INTIVA v2 · Phase 4 Reference</span>
             <Badge variant="accent" className="font-mono-data">
-              SWISS-OPERATIONAL
+              LUXURY SOFT-AMBIENT
             </Badge>
           </div>
-          <h1 className="type-page-title">Precision UI & Spatial Design System</h1>
+          <h1 className="type-page-title">Luxury Soft-Ambient Spatial Design System</h1>
           <p className="type-body max-w-2xl">
-            Visual verification of 1px structural borders, Plus Jakarta Sans & JetBrains Mono
-            tabular-nums discipline, and 1:1 status token parity between UI badges and MapLibre GL
-            layers.
+            Visual verification of 20px frosted containers, rounded-full pill controls, Plus Jakarta
+            Sans &amp; JetBrains Mono tabular-nums discipline, and 1:1 status token parity between UI
+            pills and MapLibre/SVG layers.
           </p>
         </div>
 

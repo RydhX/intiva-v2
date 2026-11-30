@@ -5,6 +5,7 @@ import {
   formatDateShort,
   formatIdr,
 } from '@intiva/shared';
+import { AnimatePresence } from 'framer-motion';
 import { Download, Eye, FileText, Plus, Search } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
@@ -56,6 +57,7 @@ export function ContractsPage() {
 
   const [formMode, setFormMode] = useState<'create' | 'edit' | null>(null);
   const [editingContract, setEditingContract] = useState<ContractDetailResponse | null>(null);
+  const [preselectedAssetIds, setPreselectedAssetIds] = useState<string[]>([]);
   const [inspectContractId, setInspectContractId] = useState<string | null>(
     searchParams.get('contractId'),
   );
@@ -66,6 +68,30 @@ export function ContractsPage() {
       setInspectContractId(paramId);
     }
   }, [searchParams]);
+
+  // Consume spatial cart handoff (?newContract=1&assetIds=id1,id2,...) cleanly
+  useEffect(() => {
+    const isNewContract = searchParams.get('newContract') === '1';
+    const rawAssetIds = searchParams.get('assetIds');
+    if (!isNewContract && !rawAssetIds) return;
+
+    const parsedAssetIds = (rawAssetIds ?? '')
+      .split(',')
+      .map((id) => id.trim())
+      .filter(Boolean);
+
+    if (isAdmin && isNewContract) {
+      setInspectContractId(null);
+      setEditingContract(null);
+      setPreselectedAssetIds(parsedAssetIds);
+      setFormMode('create');
+    }
+
+    const next = new URLSearchParams(searchParams);
+    next.delete('newContract');
+    next.delete('assetIds');
+    setSearchParams(next, { replace: true });
+  }, [isAdmin, searchParams, setSearchParams]);
 
   const loadContracts = useCallback(async () => {
     setLoading(true);
@@ -110,16 +136,16 @@ export function ContractsPage() {
   };
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-6">
       {/* Header */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
+      <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <h1 className="type-page-title">Lease Contracts &amp; Allocations</h1>
-          <p className="type-body mt-0.5">
+          <p className="type-body mt-1">
             PostgreSQL row-locked spatial allocations with automatic exact-IDR installment scheduling.
           </p>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2.5">
           {!isAdmin && (
             <Badge variant="outline" className="font-mono-data">
               Read-only ({user?.role})
@@ -127,8 +153,8 @@ export function ContractsPage() {
           )}
           {isAdmin && (
             <Button
-              size="default"
               onClick={() => {
+                setPreselectedAssetIds([]);
                 setEditingContract(null);
                 setFormMode('create');
               }}
@@ -141,47 +167,47 @@ export function ContractsPage() {
       </div>
 
       {/* KPI Strip */}
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+      <div className="grid grid-cols-2 gap-6 lg:grid-cols-4">
         <Card>
-          <CardContent className="p-4">
+          <CardContent className="p-5">
             <div className="type-micro-label">Active Portfolio Value</div>
-            <div className="font-mono-data mt-1 text-[20px] font-semibold">
+            <div className="font-mono-data mt-2 text-[24px] font-bold tracking-[-0.02em]">
               {formatIdr(summary.activeValueIdr, { compact: true })}
             </div>
-            <div className="font-mono-data text-[11px] text-[var(--text-muted)]">
+            <div className="font-mono-data mt-0.5 text-[11.5px] text-[var(--text-muted)]">
               {formatIdr(summary.activeValueIdr)}
             </div>
           </CardContent>
         </Card>
         <Card>
-          <CardContent className="p-4">
+          <CardContent className="p-5">
             <div className="type-micro-label">Active Contracts</div>
-            <div className="font-mono-data mt-1 text-[20px] font-semibold text-[var(--status-occupied-text)]">
+            <div className="font-mono-data mt-2 text-[24px] font-bold tracking-[-0.02em] text-[var(--status-occupied-text)]">
               {summary.active}
             </div>
           </CardContent>
         </Card>
         <Card>
-          <CardContent className="p-4">
+          <CardContent className="p-5">
             <div className="type-micro-label">Expiring Soon (0–30d)</div>
-            <div className="font-mono-data mt-1 text-[20px] font-semibold text-[var(--status-expiring-text)]">
+            <div className="font-mono-data mt-2 text-[24px] font-bold tracking-[-0.02em] text-[var(--status-expiring-text)]">
               {summary.expiringSoon}
             </div>
           </CardContent>
         </Card>
         <Card>
-          <CardContent className="p-4">
+          <CardContent className="p-5">
             <div className="type-micro-label">Draft Pending Activation</div>
-            <div className="font-mono-data mt-1 text-[20px] font-semibold">
+            <div className="font-mono-data mt-2 text-[24px] font-bold tracking-[-0.02em]">
               {summary.draft}
             </div>
           </CardContent>
         </Card>
       </div>
 
-      {/* Filter Bar & Table */}
-      <Card>
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--border-subtle)] p-4">
+      {/* Pill Filter Bar & Table */}
+      <Card className="overflow-hidden">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-black/[0.05] p-5">
           <div className="flex flex-wrap items-center gap-1.5">
             {STATUS_TABS.map((tab) => {
               const active = statusFilter === tab.key;
@@ -190,16 +216,16 @@ export function ContractsPage() {
                   key={tab.key || 'all'}
                   type="button"
                   onClick={() => setStatusTab(tab.key)}
-                  className={`inline-flex h-8 items-center gap-1.5 rounded-md border px-2.5 text-[12px] font-medium transition-colors ${
+                  className={`inline-flex h-9 items-center gap-2 rounded-full border px-4 text-[13px] font-medium transition-all cursor-pointer ${
                     active
-                      ? 'border-[var(--brand-primary)] bg-[var(--brand-primary)] text-[var(--bg-surface)]'
-                      : 'border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[var(--text-secondary)] hover:bg-[var(--bg-elevated)]'
+                      ? 'border-[var(--ink)] bg-[var(--ink)] text-white shadow-sm'
+                      : 'border-black/[0.08] bg-white/80 text-[var(--text-secondary)] hover:border-black/[0.18] hover:text-[var(--ink)]'
                   }`}
                 >
                   <span>{tab.label}</span>
                   <span
-                    className={`font-mono-data text-[10px] ${
-                      active ? 'opacity-80' : 'text-[var(--text-muted)]'
+                    className={`font-mono-data rounded-full px-1.5 py-0.25 text-[10.5px] ${
+                      active ? 'bg-white/18 text-white' : 'bg-black/[0.05] text-[var(--text-muted)]'
                     }`}
                   >
                     {countForTab(tab.key)}
@@ -209,19 +235,19 @@ export function ContractsPage() {
             })}
           </div>
 
-          <div className="relative w-full sm:w-72">
-            <Search className="pointer-events-none absolute left-3 top-1/2 size-3.5 -translate-y-1/2 text-[var(--text-muted)]" />
+          <div className="relative w-full sm:w-76">
+            <Search className="pointer-events-none absolute left-4 top-1/2 size-4 -translate-y-1/2 text-[var(--text-muted)]" />
             <Input
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder="Search contract no., tenant, unit..."
-              className="h-8 pl-9 text-[12px]"
+              className="pl-10"
             />
           </div>
         </div>
 
         {error && (
-          <div className="border-b border-[var(--brand-danger-border)] bg-[var(--brand-danger-surface)] px-4 py-3 text-[12px] text-[var(--brand-danger-text)]">
+          <div className="border-b border-[var(--brand-danger-border)] bg-[var(--brand-danger-surface)] px-5 py-3 text-[13px] text-[var(--brand-danger-text)]">
             {error}
           </div>
         )}
@@ -240,14 +266,16 @@ export function ContractsPage() {
           </TableHeader>
           <TableBody>
             {loading ? (
-              <TableRow>
-                <TableCell colSpan={7} className="py-10 text-center text-[var(--text-muted)]">
-                  Loading contract portfolio...
-                </TableCell>
-              </TableRow>
+              Array.from({ length: 4 }).map((_, idx) => (
+                <TableRow key={idx}>
+                  <TableCell colSpan={7}>
+                    <div className="h-6 w-full animate-pulse rounded-full bg-black/[0.04]" />
+                  </TableCell>
+                </TableRow>
+              ))
             ) : contracts.length === 0 ? (
               <TableRow>
-                <TableCell colSpan={7} className="py-10 text-center text-[var(--text-muted)]">
+                <TableCell colSpan={7} className="py-12 text-center text-[var(--text-muted)]">
                   <div className="flex flex-col items-center gap-2">
                     <FileText className="size-5 opacity-50" />
                     <span>No contracts found matching the active filter.</span>
@@ -261,19 +289,19 @@ export function ContractsPage() {
                     <button
                       type="button"
                       onClick={() => setInspectContractId(ctr.id)}
-                      className="font-mono-data text-left text-[12px] font-semibold text-[var(--text-primary)] hover:text-[var(--brand-accent)] hover:underline"
+                      className="font-mono-data text-left text-[13px] font-semibold text-[var(--ink)] hover:text-[var(--cobalt)] hover:underline cursor-pointer"
                     >
                       {ctr.contractNumber}
                     </button>
                     <div>
                       {user?.role === 'client' ? (
-                        <span className="text-[12px] text-[var(--text-secondary)]">
+                        <span className="text-[13px] text-[var(--text-secondary)]">
                           {ctr.tenantName}
                         </span>
                       ) : (
                         <Link
                           to={`/tenants/${ctr.tenantId}`}
-                          className="text-[12px] text-[var(--text-secondary)] hover:text-[var(--brand-accent)] hover:underline"
+                          className="text-[13px] text-[var(--text-secondary)] hover:text-[var(--cobalt)] hover:underline"
                         >
                           {ctr.tenantName}
                         </Link>
@@ -290,7 +318,7 @@ export function ContractsPage() {
                       }
                     />
                   </TableCell>
-                  <TableCell className="font-mono-data text-[12px]">
+                  <TableCell className="font-mono-data text-[12.5px] whitespace-nowrap">
                     <div>{formatDateShort(ctr.startDate)}</div>
                     <div className="text-[var(--text-muted)]">
                       → {formatDateShort(ctr.endDate)}
@@ -299,25 +327,25 @@ export function ContractsPage() {
                   <TableCell>
                     <div className="flex flex-wrap gap-1">
                       {ctr.assetCodes.slice(0, 3).map((code) => (
-                        <Badge key={code} variant="outline" className="font-mono-data text-[10px]">
+                        <Badge key={code} variant="outline" className="font-mono-data text-[10.5px]">
                           {code}
                         </Badge>
                       ))}
                       {ctr.assetCodes.length > 3 && (
-                        <Badge variant="neutral" className="font-mono-data text-[10px]">
+                        <Badge variant="neutral" className="font-mono-data text-[10.5px]">
                           +{ctr.assetCodes.length - 3}
                         </Badge>
                       )}
                     </div>
-                    <div className="font-mono-data mt-0.5 text-[11px] text-[var(--text-muted)]">
+                    <div className="font-mono-data mt-1 text-[11.5px] text-[var(--text-muted)]">
                       {formatAreaSqm(ctr.totalAreaSqm)}
                     </div>
                   </TableCell>
-                  <TableCell className="font-mono-data text-[12px]">
+                  <TableCell className="font-mono-data text-[12.5px] whitespace-nowrap">
                     <Badge variant="neutral" className="font-mono-data">
                       {ctr.scheme}
                     </Badge>
-                    <div className="mt-0.5 text-[11px] text-[var(--text-muted)]">
+                    <div className="mt-1 text-[11.5px] text-[var(--text-muted)]">
                       {ctr.scheme === 'DP'
                         ? `DP ${ctr.dpPercentage}% + ${ctr.installmentCount}x`
                         : ctr.scheme === 'TERMIN'
@@ -325,17 +353,17 @@ export function ContractsPage() {
                           : 'Single payment'}
                     </div>
                   </TableCell>
-                  <TableCell className="text-right font-mono-data">
-                    <div className="font-medium text-[var(--text-primary)]">
+                  <TableCell className="text-right font-mono-data whitespace-nowrap">
+                    <div className="font-semibold text-[var(--ink)]">
                       {formatIdr(ctr.totalValueIdr)}
                     </div>
                     {ctr.invoicedTotalIdr > 0 && (
-                      <div className="text-[11px] text-[var(--text-muted)]">
+                      <div className="text-[11.5px] text-[var(--text-muted)]">
                         Paid {formatIdr(ctr.paidTotalIdr, { compact: true })}
                       </div>
                     )}
                   </TableCell>
-                  <TableCell className="text-right">
+                  <TableCell className="text-right whitespace-nowrap">
                     <div className="inline-flex items-center justify-end gap-1.5">
                       <Button
                         variant="outline"
@@ -345,17 +373,21 @@ export function ContractsPage() {
                         <Eye className="size-3.5" />
                         Inspect
                       </Button>
-                      <a
-                        href={api.getContractPdfUrl(ctr.id)}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="inline-flex"
-                        title="Download Contract PDF"
+                      <Button
+                        asChild
+                        variant="ghost"
+                        size="compactIcon"
+                        aria-label={`Download PDF ${ctr.contractNumber}`}
                       >
-                        <Button variant="ghost" size="compactIcon" aria-label={`Download PDF ${ctr.contractNumber}`}>
+                        <a
+                          href={api.getContractPdfUrl(ctr.id)}
+                          target="_blank"
+                          rel="noreferrer"
+                          title="Download Contract PDF"
+                        >
                           <Download className="size-3.5" />
-                        </Button>
-                      </a>
+                        </a>
+                      </Button>
                     </div>
                   </TableCell>
                 </TableRow>
@@ -365,27 +397,35 @@ export function ContractsPage() {
         </Table>
       </Card>
 
-      {formMode && (
-        <ContractFormDrawer
-          mode={formMode}
-          contract={editingContract}
-          onClose={() => setFormMode(null)}
-          onSaved={() => void loadContracts()}
-        />
-      )}
+      <AnimatePresence>
+        {formMode && (
+          <ContractFormDrawer
+            mode={formMode}
+            contract={editingContract}
+            initialAssetIds={preselectedAssetIds}
+            onClose={() => {
+              setFormMode(null);
+              setPreselectedAssetIds([]);
+            }}
+            onSaved={() => void loadContracts()}
+          />
+        )}
+      </AnimatePresence>
 
-      {inspectContractId && (
-        <ContractDetailDrawer
-          contractId={inspectContractId}
-          onClose={() => setInspectContractId(null)}
-          onUpdated={() => void loadContracts()}
-          onEditDraft={(detail) => {
-            setInspectContractId(null);
-            setEditingContract(detail);
-            setFormMode('edit');
-          }}
-        />
-      )}
+      <AnimatePresence>
+        {inspectContractId && (
+          <ContractDetailDrawer
+            contractId={inspectContractId}
+            onClose={() => setInspectContractId(null)}
+            onUpdated={() => void loadContracts()}
+            onEditDraft={(detail) => {
+              setInspectContractId(null);
+              setEditingContract(detail);
+              setFormMode('edit');
+            }}
+          />
+        )}
+      </AnimatePresence>
     </div>
   );
 }

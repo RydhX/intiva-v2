@@ -102,19 +102,19 @@ export function OnboardingPage() {
   };
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-6">
       {/* Header */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
+      <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <h1 className="type-page-title">
             {user?.role === 'client' ? 'My Onboarding Applications' : 'Tenant Onboarding Queue'}
           </h1>
-          <p className="type-body mt-0.5">
+          <p className="type-body mt-1">
             5-stage AES-256-GCM encrypted onboarding pipeline with MinIO document verification and
             contract activation.
           </p>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2.5">
           <Badge variant="outline" className="font-mono-data">
             <Lock className="size-3" />
             AES-256-GCM
@@ -131,56 +131,62 @@ export function OnboardingPage() {
       </div>
 
       {/* KPI Strip */}
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+      <div className="grid grid-cols-2 gap-6 lg:grid-cols-4">
         <Card>
-          <CardContent className="p-4">
+          <CardContent className="p-5">
             <div className="type-micro-label">Awaiting Review</div>
-            <div className="font-mono-data mt-1 text-[22px] font-semibold text-[var(--text-primary)]">
+            <div className="font-mono-data mt-2 text-[24px] font-bold tracking-[-0.02em] text-[var(--ink)]">
               {summary.inquiry}
             </div>
-            <div className="mt-0.5 text-[11px] text-[var(--text-muted)]">
+            <div className="mt-1 text-[12px] text-[var(--text-muted)]">
               Submitted inquiries in queue
             </div>
           </CardContent>
         </Card>
         <Card>
-          <CardContent className="p-4">
+          <CardContent className="p-5">
             <div className="type-micro-label">Pending Signature</div>
-            <div className="font-mono-data mt-1 text-[22px] font-semibold text-[var(--text-primary)]">
+            <div className="font-mono-data mt-2 text-[24px] font-bold tracking-[-0.02em] text-[var(--status-expiring-text)]">
               {summary.contractPendingSignature}
             </div>
-            <div className="mt-0.5 text-[11px] text-[var(--text-muted)]">
+            <div className="mt-1 text-[12px] text-[var(--text-muted)]">
               Draft contracts ready to activate
             </div>
           </CardContent>
         </Card>
         <Card>
-          <CardContent className="p-4">
+          <CardContent className="p-5">
             <div className="type-micro-label">Active Onboarded</div>
-            <div className="font-mono-data mt-1 text-[22px] font-semibold text-[var(--text-primary)]">
+            <div className="font-mono-data mt-2 text-[24px] font-bold tracking-[-0.02em] text-[var(--status-available-text)]">
               {summary.active}
             </div>
-            <div className="mt-0.5 text-[11px] text-[var(--text-muted)]">
+            <div className="mt-1 text-[12px] text-[var(--text-muted)]">
               Units locked &amp; invoiced
             </div>
           </CardContent>
         </Card>
         <Card>
-          <CardContent className="p-4">
+          <CardContent className="p-5">
             <div className="type-micro-label">In-Progress Drafts</div>
-            <div className="font-mono-data mt-1 text-[22px] font-semibold text-[var(--text-primary)]">
+            <div className="font-mono-data mt-2 text-[24px] font-bold tracking-[-0.02em] text-[var(--ink)]">
               {summary.draft + summary.paused}
             </div>
-            <div className="mt-0.5 text-[11px] text-[var(--text-muted)]">
+            <div className="mt-1 text-[12px] text-[var(--text-muted)]">
               {summary.draft} draft · {summary.paused} paused
             </div>
           </CardContent>
         </Card>
       </div>
 
-      {/* Filter Tabs + Search */}
-      <Card>
-        <CardContent className="flex flex-wrap items-center justify-between gap-3 p-3.5">
+      {error && (
+        <div className="rounded-[18px] border border-[var(--brand-danger-border)] bg-[var(--brand-danger-surface)] px-5 py-3 text-[13px] text-[var(--brand-danger-text)]">
+          {error}
+        </div>
+      )}
+
+      {/* Filter Pill Bar + Queue Table */}
+      <Card className="overflow-hidden">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-black/[0.05] p-5">
           <div className="flex flex-wrap items-center gap-1.5">
             {STATUS_TABS.map((tab) => {
               const active = statusFilter === tab.key;
@@ -191,16 +197,16 @@ export function OnboardingPage() {
                   onClick={() => setStatusTab(tab.key)}
                   className={
                     active
-                      ? 'inline-flex h-8 items-center gap-1.5 rounded-md border border-[var(--brand-primary)] bg-[var(--brand-primary)] px-2.5 text-[12px] font-medium text-[var(--bg-surface)] cursor-pointer'
-                      : 'inline-flex h-8 items-center gap-1.5 rounded-md border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2.5 text-[12px] font-medium text-[var(--text-secondary)] hover:bg-[var(--bg-elevated)] cursor-pointer'
+                      ? 'inline-flex h-9 items-center gap-2 rounded-full border border-[var(--ink)] bg-[var(--ink)] px-4 text-[13px] font-medium text-white shadow-sm cursor-pointer'
+                      : 'inline-flex h-9 items-center gap-2 rounded-full border border-black/[0.08] bg-white/80 px-4 text-[13px] font-medium text-[var(--text-secondary)] hover:border-black/[0.18] hover:text-[var(--ink)] cursor-pointer'
                   }
                 >
                   <span>{tab.label}</span>
                   <span
                     className={
                       active
-                        ? 'font-mono-data rounded bg-[var(--bg-surface)]/15 px-1.5 py-0.5 text-[10px]'
-                        : 'font-mono-data rounded bg-[var(--bg-elevated)] px-1.5 py-0.5 text-[10px] text-[var(--text-muted)]'
+                        ? 'font-mono-data rounded-full bg-white/18 px-1.5 py-0.25 text-[10.5px]'
+                        : 'font-mono-data rounded-full bg-black/[0.05] px-1.5 py-0.25 text-[10.5px] text-[var(--text-muted)]'
                     }
                   >
                     {countForTab(tab.key)}
@@ -210,150 +216,138 @@ export function OnboardingPage() {
             })}
           </div>
 
-          <div className="relative w-full sm:w-64">
-            <Search className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-[var(--text-muted)]" />
+          <div className="relative w-full sm:w-72">
+            <Search className="pointer-events-none absolute left-4 top-1/2 size-4 -translate-y-1/2 text-[var(--text-muted)]" />
             <Input
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder="Search company, PIC, unit..."
-              className="h-8 pl-8 text-[12px]"
+              className="pl-10"
             />
           </div>
-        </CardContent>
-      </Card>
-
-      {error && (
-        <div className="rounded-md border border-[var(--brand-danger-border)] bg-[var(--brand-danger-surface)] px-4 py-3 text-[12px] text-[var(--brand-danger-text)]">
-          {error}
         </div>
-      )}
 
-      {/* Queue Table */}
-      <Card>
-        <div className="overflow-x-auto">
-          <Table>
-            <TableHeader>
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableHead>Applicant / Company</TableHead>
+              <TableHead>Requested Units</TableHead>
+              <TableHead>Stage &amp; Docs</TableHead>
+              <TableHead>Status</TableHead>
+              <TableHead>Contract</TableHead>
+              <TableHead>Updated</TableHead>
+              <TableHead className="text-right">Actions</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {loading ? (
+              Array.from({ length: 4 }).map((_, idx) => (
+                <TableRow key={idx}>
+                  <TableCell colSpan={7}>
+                    <div className="h-6 w-full animate-pulse rounded-full bg-black/[0.04]" />
+                  </TableCell>
+                </TableRow>
+              ))
+            ) : items.length === 0 ? (
               <TableRow>
-                <TableHead>Applicant / Company</TableHead>
-                <TableHead>Requested Units</TableHead>
-                <TableHead>Stage</TableHead>
-                <TableHead>Documents</TableHead>
-                <TableHead>Status</TableHead>
-                <TableHead>Contract</TableHead>
-                <TableHead>Updated</TableHead>
-                <TableHead className="text-right">Actions</TableHead>
+                <TableCell colSpan={7} className="py-14 text-center">
+                  <ClipboardCheck className="mx-auto mb-2 size-7 text-[var(--text-muted)]" />
+                  <div className="text-[14px] font-semibold text-[var(--ink)]">
+                    No onboarding applications found
+                  </div>
+                  <p className="mt-1 text-[13px] text-[var(--text-muted)]">
+                    Start a new 5-stage onboarding application to lease available spaces.
+                  </p>
+                </TableCell>
               </TableRow>
-            </TableHeader>
-            <TableBody>
-              {loading ? (
-                <TableRow>
-                  <TableCell colSpan={8} className="py-10 text-center text-[var(--text-muted)]">
-                    Loading onboarding applications...
-                  </TableCell>
-                </TableRow>
-              ) : items.length === 0 ? (
-                <TableRow>
-                  <TableCell colSpan={8} className="py-12 text-center">
-                    <ClipboardCheck className="mx-auto mb-2 size-7 text-[var(--text-muted)]" />
-                    <div className="text-[13px] font-medium text-[var(--text-primary)]">
-                      No onboarding applications found
+            ) : (
+              items.map((item) => (
+                <TableRow key={item.id}>
+                  <TableCell>
+                    <div className="font-semibold text-[var(--ink)]">
+                      {item.companyName ?? 'Untitled Draft Application'}
                     </div>
-                    <p className="mt-1 text-[12px] text-[var(--text-muted)]">
-                      Start a new 5-stage onboarding application to lease available spaces.
-                    </p>
-                  </TableCell>
-                </TableRow>
-              ) : (
-                items.map((item) => (
-                  <TableRow key={item.id}>
-                    <TableCell>
-                      <div className="font-medium text-[var(--text-primary)]">
-                        {item.companyName ?? 'Untitled Draft Application'}
-                      </div>
-                      <div className="mt-0.5 flex items-center gap-1.5 text-[11px] text-[var(--text-muted)]">
-                        {item.legalEntityType && (
-                          <span className="font-mono-data rounded border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-1 py-0.25 text-[10px]">
-                            {item.legalEntityType}
-                          </span>
-                        )}
-                        <span className="truncate">
-                          {item.picName ?? item.createdByName ?? '—'}
-                        </span>
-                      </div>
-                    </TableCell>
-                    <TableCell>
-                      {item.requestedAssetCodes.length > 0 ? (
-                        <div className="flex flex-wrap gap-1">
-                          {item.requestedAssetCodes.slice(0, 3).map((code) => (
-                            <Badge key={code} variant="neutral" className="font-mono-data text-[10px]">
-                              {code}
-                            </Badge>
-                          ))}
-                          {item.requestedAssetCodes.length > 3 && (
-                            <Badge variant="outline" className="font-mono-data text-[10px]">
-                              +{item.requestedAssetCodes.length - 3}
-                            </Badge>
-                          )}
-                        </div>
-                      ) : (
-                        <span className="text-[12px] text-[var(--text-muted)]">Unassigned</span>
+                    <div className="mt-1 flex items-center gap-1.5 text-[12px] text-[var(--text-muted)]">
+                      {item.legalEntityType && (
+                        <Badge variant="outline" className="font-mono-data text-[10px]">
+                          {item.legalEntityType}
+                        </Badge>
                       )}
-                    </TableCell>
-                    <TableCell>
-                      <span className="font-mono-data text-[12px] text-[var(--text-primary)]">
-                        {item.currentStage}/5
+                      <span className="truncate">
+                        {item.picName ?? item.createdByName ?? '—'}
                       </span>
-                    </TableCell>
-                    <TableCell>
-                      <div className="font-mono-data text-[12px] text-[var(--text-primary)]">
-                        {item.validDocumentCount}/{item.documentCount} valid
-                      </div>
-                      {item.revisionDocumentCount > 0 && (
-                        <div className="text-[10px] text-[var(--brand-danger-text)]">
-                          {item.revisionDocumentCount} revision needed
-                        </div>
-                      )}
-                    </TableCell>
-                    <TableCell>
-                      <OnboardingStatusBadge status={item.status} />
-                    </TableCell>
-                    <TableCell>
-                      {item.contractNumber ? (
-                        <div className="flex items-center gap-1.5 font-mono-data text-[11px] text-[var(--text-primary)]">
-                          <FileText className="size-3 text-[var(--text-muted)]" />
-                          <span>{item.contractNumber}</span>
-                        </div>
-                      ) : (
-                        <span className="text-[12px] text-[var(--text-muted)]">—</span>
-                      )}
-                    </TableCell>
-                    <TableCell className="font-mono-data text-[12px] text-[var(--text-secondary)]">
-                      {formatDateShort(item.updatedAt)}
-                    </TableCell>
-                    <TableCell className="text-right">
-                      <div className="flex items-center justify-end gap-1.5">
-                        {(item.status === 'DRAFT' || item.status === 'PAUSED') && canCreate && (
-                          <Button asChild variant="outline" size="compact">
-                            <Link to={`/onboarding/new?id=${item.id}`}>
-                              <Wrench className="size-3.5" />
-                              Resume
-                            </Link>
-                          </Button>
+                    </div>
+                  </TableCell>
+                  <TableCell>
+                    {item.requestedAssetCodes.length > 0 ? (
+                      <div className="flex flex-wrap gap-1">
+                        {item.requestedAssetCodes.slice(0, 3).map((code) => (
+                          <Badge key={code} variant="neutral" className="font-mono-data text-[10.5px]">
+                            {code}
+                          </Badge>
+                        ))}
+                        {item.requestedAssetCodes.length > 3 && (
+                          <Badge variant="outline" className="font-mono-data text-[10.5px]">
+                            +{item.requestedAssetCodes.length - 3}
+                          </Badge>
                         )}
+                      </div>
+                    ) : (
+                      <span className="text-[13px] text-[var(--text-muted)]">Unassigned</span>
+                    )}
+                  </TableCell>
+                  <TableCell className="whitespace-nowrap">
+                    <div className="font-mono-data text-[13px] font-semibold text-[var(--ink)]">
+                      Stage {item.currentStage}/5
+                    </div>
+                    <div className="font-mono-data text-[11.5px] text-[var(--text-muted)]">
+                      {item.validDocumentCount}/{item.documentCount} docs valid
+                    </div>
+                    {item.revisionDocumentCount > 0 && (
+                      <div className="text-[11px] font-medium text-[var(--brand-danger-text)]">
+                        {item.revisionDocumentCount} revision needed
+                      </div>
+                    )}
+                  </TableCell>
+                  <TableCell>
+                    <OnboardingStatusBadge status={item.status} />
+                  </TableCell>
+                  <TableCell className="whitespace-nowrap">
+                    {item.contractNumber ? (
+                      <div className="flex items-center gap-1.5 font-mono-data text-[12.5px] text-[var(--ink)]">
+                        <FileText className="size-3.5 text-[var(--text-muted)]" />
+                        <span>{item.contractNumber}</span>
+                      </div>
+                    ) : (
+                      <span className="text-[13px] text-[var(--text-muted)]">—</span>
+                    )}
+                  </TableCell>
+                  <TableCell className="font-mono-data text-[12.5px] text-[var(--text-secondary)] whitespace-nowrap">
+                    {formatDateShort(item.updatedAt)}
+                  </TableCell>
+                  <TableCell className="text-right whitespace-nowrap">
+                    <div className="flex items-center justify-end gap-1.5">
+                      {(item.status === 'DRAFT' || item.status === 'PAUSED') && canCreate && (
                         <Button asChild variant="outline" size="compact">
-                          <Link to={`/onboarding/${item.id}`}>
-                            <Eye className="size-3.5" />
-                            {user?.role === 'admin' ? 'Review' : 'View'}
+                          <Link to={`/onboarding/new?id=${item.id}`}>
+                            <Wrench className="size-3.5" />
+                            Resume
                           </Link>
                         </Button>
-                      </div>
-                    </TableCell>
-                  </TableRow>
-                ))
-              )}
-            </TableBody>
-          </Table>
-        </div>
+                      )}
+                      <Button asChild variant="outline" size="compact">
+                        <Link to={`/onboarding/${item.id}`}>
+                          <Eye className="size-3.5" />
+                          {user?.role === 'admin' ? 'Review' : 'View'}
+                        </Link>
+                      </Button>
+                    </div>
+                  </TableCell>
+                </TableRow>
+              ))
+            )}
+          </TableBody>
+        </Table>
       </Card>
     </div>
   );

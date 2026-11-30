@@ -468,9 +468,9 @@ export function OnboardingWizardPage() {
         </div>
       </div>
 
-      {/* Horizontal Swiss Stepper */}
+      {/* Horizontal Pill Stepper */}
       <Card>
-        <CardContent className="p-3">
+        <CardContent className="p-3.5">
           <div className="grid grid-cols-1 gap-2 sm:grid-cols-5">
             {STAGES.map((st) => {
               const isCurrent = step === st.id;
@@ -483,27 +483,27 @@ export function OnboardingWizardPage() {
                     if (st.id <= step) setStep(st.id);
                   }}
                   className={cn(
-                    'flex items-center gap-2.5 rounded-md border px-3 py-2 text-left transition-colors',
+                    'flex items-center gap-2.5 rounded-full border px-3.5 py-2 text-left transition-all',
                     isCurrent
-                      ? 'border-[var(--brand-primary)] bg-[var(--brand-primary)] text-[var(--bg-surface)]'
+                      ? 'border-[var(--ink)] bg-[var(--ink)] text-white shadow-sm'
                       : isCompleted
                         ? 'border-[var(--status-available-border)] bg-[var(--status-available-bg)] text-[var(--status-available-text)] cursor-pointer'
-                        : 'border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[var(--text-muted)]',
+                        : 'border-black/[0.06] bg-[var(--canvas)]/70 text-[var(--text-muted)]',
                   )}
                 >
                   <span
                     className={cn(
-                      'font-mono-data flex size-5 shrink-0 items-center justify-center rounded text-[11px] font-semibold',
+                      'font-mono-data flex size-6 shrink-0 items-center justify-center rounded-full text-[11px] font-semibold',
                       isCurrent
-                        ? 'bg-[var(--bg-surface)]/15 text-[var(--bg-surface)]'
+                        ? 'bg-white/20 text-white'
                         : isCompleted
-                          ? 'bg-[var(--status-available-stroke)] text-[var(--bg-surface)]'
-                          : 'border border-[var(--border-strong)] bg-[var(--bg-surface)] text-[var(--text-muted)]',
+                          ? 'bg-[var(--emerald)] text-white'
+                          : 'border border-black/[0.12] bg-white text-[var(--text-muted)]',
                     )}
                   >
-                    {isCompleted && !isCurrent ? <Check className="size-3" /> : st.id}
+                    {isCompleted && !isCurrent ? <Check className="size-3.5" /> : st.id}
                   </span>
-                  <span className="truncate text-[12px] font-medium">{st.label}</span>
+                  <span className="truncate text-[12.5px] font-medium">{st.label}</span>
                 </button>
               );
             })}

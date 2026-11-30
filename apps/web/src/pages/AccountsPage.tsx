@@ -208,25 +208,25 @@ export function AccountsPage() {
   const totalAuditPages = Math.max(1, Math.ceil(auditTotal / 30));
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-6">
       {/* Header */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
+      <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <h1 className="type-page-title">Accounts &amp; Immutable Audit Logs</h1>
-          <p className="type-body mt-0.5">
+          <p className="type-body mt-1">
             Role-based operator directory with instant session revocation and full PostgreSQL audit
             traceability.
           </p>
         </div>
-        <div className="flex items-center gap-2">
-          <div className="inline-flex rounded-md border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-0.5">
+        <div className="flex items-center gap-2.5">
+          <div className="inline-flex rounded-full border border-black/[0.08] bg-white/85 p-1 shadow-xs backdrop-blur-md">
             <button
               type="button"
               onClick={() => setActiveTab('accounts')}
               className={
                 activeTab === 'accounts'
-                  ? 'inline-flex h-7 items-center gap-1.5 rounded bg-[var(--brand-primary)] px-3 text-[12px] font-medium text-[var(--bg-surface)] cursor-pointer'
-                  : 'inline-flex h-7 items-center gap-1.5 rounded px-3 text-[12px] font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer'
+                  ? 'inline-flex h-8 items-center gap-1.5 rounded-full bg-[var(--ink)] px-4 text-[13px] font-medium text-white cursor-pointer'
+                  : 'inline-flex h-8 items-center gap-1.5 rounded-full px-4 text-[13px] font-medium text-[var(--text-secondary)] hover:text-[var(--ink)] cursor-pointer'
               }
             >
               <Users className="size-3.5" />
@@ -237,8 +237,8 @@ export function AccountsPage() {
               onClick={() => setActiveTab('audit')}
               className={
                 activeTab === 'audit'
-                  ? 'inline-flex h-7 items-center gap-1.5 rounded bg-[var(--brand-primary)] px-3 text-[12px] font-medium text-[var(--bg-surface)] cursor-pointer'
-                  : 'inline-flex h-7 items-center gap-1.5 rounded px-3 text-[12px] font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer'
+                  ? 'inline-flex h-8 items-center gap-1.5 rounded-full bg-[var(--ink)] px-4 text-[13px] font-medium text-white cursor-pointer'
+                  : 'inline-flex h-8 items-center gap-1.5 rounded-full px-4 text-[13px] font-medium text-[var(--text-secondary)] hover:text-[var(--ink)] cursor-pointer'
               }
             >
               <History className="size-3.5" />
@@ -325,12 +325,12 @@ export function AccountsPage() {
           </div>
 
           <Card>
-            <CardContent className="flex flex-wrap items-center justify-between gap-3 p-3.5">
+            <CardContent className="flex flex-wrap items-center justify-between gap-3 p-4">
               <div className="flex items-center gap-2">
                 <Select
                   value={roleFilter}
                   onChange={(e) => setRoleFilter(e.target.value)}
-                  className="h-8 w-40 text-[12px]"
+                  className="w-44"
                 >
                   <option value="">All Roles</option>
                   <option value="admin">Admin</option>
@@ -338,13 +338,13 @@ export function AccountsPage() {
                   <option value="client">Client</option>
                 </Select>
               </div>
-              <div className="relative w-full sm:w-64">
-                <Search className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-[var(--text-muted)]" />
+              <div className="relative w-full sm:w-72">
+                <Search className="pointer-events-none absolute left-4 top-1/2 size-4 -translate-y-1/2 text-[var(--text-muted)]" />
                 <Input
                   value={accountSearch}
                   onChange={(e) => setAccountSearch(e.target.value)}
                   placeholder="Search name, email, tenant..."
-                  className="h-8 pl-8 text-[12px]"
+                  className="pl-10"
                 />
               </div>
             </CardContent>
@@ -441,10 +441,11 @@ export function AccountsPage() {
                             ) : (
                               <Button
                                 type="button"
-                                variant="destructive"
+                                variant="outline"
                                 size="compact"
                                 disabled={togglingId === acc.id}
                                 onClick={() => void handleToggleSuspend(acc)}
+                                className="border-red-200/70 bg-red-50 text-red-600 shadow-none hover:border-red-600 hover:bg-red-600 hover:text-white"
                               >
                                 <UserX className="size-3.5" />
                                 Suspend
@@ -466,15 +467,15 @@ export function AccountsPage() {
       {activeTab === 'audit' && (
         <>
           <Card>
-            <CardContent className="flex flex-wrap items-center justify-between gap-3 p-3.5">
-              <div className="flex flex-wrap items-center gap-2">
+            <CardContent className="flex flex-wrap items-center justify-between gap-3 p-4">
+              <div className="flex flex-wrap items-center gap-2.5">
                 <Select
                   value={auditEntityType}
                   onChange={(e) => {
                     setAuditEntityType(e.target.value);
                     setAuditPage(1);
                   }}
-                  className="h-8 w-40 text-[12px]"
+                  className="w-44"
                 >
                   <option value="">All Entities</option>
                   {auditFacets.entityTypes.map((et) => (
@@ -490,7 +491,7 @@ export function AccountsPage() {
                     setAuditAction(e.target.value);
                     setAuditPage(1);
                   }}
-                  className="h-8 w-44 text-[12px]"
+                  className="w-48"
                 >
                   <option value="">All Actions</option>
                   {auditFacets.actions.map((act) => (
@@ -501,8 +502,8 @@ export function AccountsPage() {
                 </Select>
               </div>
 
-              <div className="relative w-full sm:w-64">
-                <Search className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-[var(--text-muted)]" />
+              <div className="relative w-full sm:w-72">
+                <Search className="pointer-events-none absolute left-4 top-1/2 size-4 -translate-y-1/2 text-[var(--text-muted)]" />
                 <Input
                   value={auditSearch}
                   onChange={(e) => {
@@ -510,7 +511,7 @@ export function AccountsPage() {
                     setAuditPage(1);
                   }}
                   placeholder="Search actor, details..."
-                  className="h-8 pl-8 text-[12px]"
+                  className="pl-10"
                 />
               </div>
             </CardContent>
@@ -613,16 +614,18 @@ export function AccountsPage() {
 
       {/* Create User Modal */}
       {showCreateModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[var(--brand-primary)]/30 p-4 backdrop-blur-[1px]">
-          <div className="w-full max-w-[440px] rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] shadow-md">
-            <div className="flex items-center justify-between border-b border-[var(--border-subtle)] px-5 py-3.5">
-              <div className="flex items-center gap-2">
-                <ShieldCheck className="size-4 text-[var(--brand-accent)]" />
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#0E0F12]/30 p-4 backdrop-blur-[4px]">
+          <div className="w-full max-w-[460px] overflow-hidden rounded-[20px] border border-black/[0.08] bg-white/95 shadow-[0_28px_80px_rgba(14,15,18,0.22)] backdrop-blur-2xl">
+            <div className="flex items-center justify-between border-b border-black/[0.06] p-6">
+              <div className="flex items-center gap-2.5">
+                <span className="flex size-9 items-center justify-center rounded-full bg-[var(--cobalt)]/12 text-[var(--cobalt)]">
+                  <ShieldCheck className="size-4" />
+                </span>
                 <h2 className="type-section-header">Create User Account</h2>
               </div>
               <Button
                 type="button"
-                variant="ghost"
+                variant="outline"
                 size="compactIcon"
                 onClick={() => setShowCreateModal(false)}
               >
@@ -630,7 +633,7 @@ export function AccountsPage() {
               </Button>
             </div>
 
-            <form onSubmit={handleCreateUser} className="space-y-4 p-5">
+            <form onSubmit={handleCreateUser} className="space-y-4 p-6">
               <div className="space-y-1.5">
                 <label className="type-micro-label block">Full Name *</label>
                 <Input

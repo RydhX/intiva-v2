@@ -108,19 +108,19 @@ export function ContractDetailDrawer({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex justify-end">
+    <div className="fixed inset-0 z-50 flex justify-end p-3">
       <div
-        className="fixed inset-0 bg-[var(--brand-primary)]/25 backdrop-blur-[1px]"
+        className="fixed inset-0 bg-[#0E0F12]/28 backdrop-blur-[3px]"
         onClick={onClose}
       />
       <motion.aside
-        initial={{ x: '100%' }}
+        initial={{ x: '104%' }}
         animate={{ x: 0 }}
-        exit={{ x: '100%' }}
+        exit={{ x: '104%' }}
         transition={ARCHITECTURAL_TRANSITION}
-        className="relative z-10 flex h-full w-full max-w-[540px] flex-col border-l border-[var(--border-subtle)] bg-[var(--bg-surface)] shadow-md"
+        className="relative z-10 flex h-full w-full max-w-[540px] flex-col overflow-hidden rounded-[20px] border border-black/[0.08] bg-white/95 shadow-[0_24px_70px_rgba(14,15,18,0.20)] backdrop-blur-2xl"
       >
-        <div className="flex h-14 shrink-0 items-center justify-between border-b border-[var(--border-subtle)] px-5">
+        <div className="flex shrink-0 items-center justify-between border-b border-black/[0.06] p-6">
           <div className="min-w-0">
             <div className="flex items-center gap-2">
               <h2 className="type-section-header font-mono-data truncate">
@@ -133,17 +133,17 @@ export function ContractDetailDrawer({
               )}
             </div>
             {contract && (
-              <p className="truncate text-[11px] text-[var(--text-muted)]">
+              <p className="mt-0.5 truncate text-[12px] text-[var(--text-muted)]">
                 {contract.tenant.name}
               </p>
             )}
           </div>
-          <Button variant="ghost" size="compactIcon" onClick={onClose} aria-label="Close drawer">
+          <Button variant="outline" size="compactIcon" onClick={onClose} aria-label="Close drawer">
             <X className="size-4" />
           </Button>
         </div>
 
-        <div className="flex-1 space-y-5 overflow-y-auto p-5">
+        <div className="flex-1 space-y-6 overflow-y-auto p-6">
           {error && (
             <div className="flex items-start gap-2 rounded-md border border-[var(--brand-danger-border)] bg-[var(--brand-danger-surface)] p-3 text-[12px] text-[var(--brand-danger-text)]">
               <AlertCircle className="mt-0.5 size-4 shrink-0" />
@@ -352,7 +352,7 @@ export function ContractDetailDrawer({
 
         {/* Footer Actions */}
         {contract && (
-          <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-5 py-3">
+          <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-black/[0.06] bg-white/90 px-6 py-4">
             <a
               href={api.getContractPdfUrl(contract.id)}
               target="_blank"

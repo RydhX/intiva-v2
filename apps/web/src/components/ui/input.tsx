@@ -11,12 +11,13 @@ export function Input({ className, type = 'text', hasError = false, ...props }: 
       type={type}
       aria-invalid={hasError || undefined}
       className={cn(
-        'flex h-9 w-full rounded-md border bg-[var(--bg-surface)] px-3 text-[13px] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] transition-colors',
-        'focus-visible:outline-none focus-visible:border-[var(--brand-accent)] focus-visible:ring-2 focus-visible:ring-[var(--brand-accent)]/15',
-        'disabled:cursor-not-allowed disabled:bg-[var(--bg-elevated)] disabled:opacity-60',
+        'flex h-10 w-full rounded-full border bg-white/92 px-4 text-[14px] text-[var(--ink)] placeholder:text-[var(--text-muted)] transition-all',
+        'file:mr-3 file:rounded-full file:border-0 file:bg-black/[0.06] file:px-3 file:py-1 file:text-[12px] file:font-medium file:text-[var(--ink)]',
+        'focus-visible:outline-none focus-visible:border-[var(--cobalt)] focus-visible:bg-white focus-visible:ring-3 focus-visible:ring-[var(--cobalt)]/14',
+        'disabled:cursor-not-allowed disabled:bg-black/[0.03] disabled:opacity-60',
         hasError
           ? 'border-[var(--brand-danger)] focus-visible:border-[var(--brand-danger)] focus-visible:ring-[var(--brand-danger)]/15'
-          : 'border-[var(--border-strong)] hover:border-[var(--text-muted)]',
+          : 'border-black/[0.12] hover:border-black/[0.22]',
         className,
       )}
       {...props}

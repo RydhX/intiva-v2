@@ -136,9 +136,9 @@ describe('formatters & STATUS_TOKENS', () => {
 
   it('keeps exact hex tokens from DESIGN_SYSTEM.md', () => {
     expect(STATUS_TOKENS.AVAILABLE.badge.bg).toBe('#ECFDF5');
-    expect(STATUS_TOKENS.AVAILABLE.map.fill).toBe('#10B981');
+    expect(STATUS_TOKENS.AVAILABLE.map.fill).toBe('#18C964');
     expect(STATUS_TOKENS.EXPIRING_SOON.map.stroke).toBe('#D97706');
-    expect(buildMapLibreStatusColorExpression('fill')).toContain('#3B82F6');
+    expect(buildMapLibreStatusColorExpression('fill')).toContain('#2E5BFF');
   });
 });
 

@@ -48,49 +48,42 @@ export function LoginPage() {
   };
 
   return (
-    <div className="relative flex min-h-screen w-full flex-col justify-between bg-[var(--bg-canvas)] text-[var(--text-primary)]">
-      {/* Subtle architectural blueprint dot-grid backdrop */}
-      <div
-        aria-hidden="true"
-        className="pointer-events-none fixed inset-0 opacity-50"
-        style={{
-          backgroundImage:
-            'radial-gradient(var(--border-strong) 0.75px, transparent 0.75px)',
-          backgroundSize: '20px 20px',
-        }}
-      />
-
-      {/* Top architectural bar */}
-      <header className="relative z-10 flex h-14 items-center justify-between border-b border-[var(--border-subtle)] bg-[var(--bg-surface)]/90 px-6 backdrop-blur-sm">
-        <div className="flex items-center gap-2.5">
-          <div className="flex size-7 items-center justify-center rounded-md border border-[var(--brand-primary)] bg-[var(--brand-primary)] text-[var(--bg-surface)]">
+    <div className="relative flex min-h-screen w-full flex-col justify-between text-[var(--ink)]">
+      {/* Top Floating Luxury Bar */}
+      <header className="relative z-10 flex h-[72px] items-center justify-between px-6 lg:px-10">
+        <div className="flex items-center gap-2.5 rounded-full border border-black/[0.06] bg-white/85 py-1.5 pl-2 pr-3.5 shadow-[0_4px_18px_rgba(14,15,18,0.04)] backdrop-blur-md">
+          <div className="flex size-8 items-center justify-center rounded-full bg-[var(--ink)] text-white">
             <Layers className="size-4" />
           </div>
-          <span className="text-[13px] font-semibold tracking-[-0.02em]">
-            INTIVA <span className="font-mono-data text-[11px] text-[var(--text-muted)]">v2</span>
+          <span className="text-[14.5px] font-semibold tracking-[-0.03em]">INTIVA</span>
+          <span className="font-mono-data rounded-full bg-black/[0.05] px-2 py-0.5 text-[10.5px] font-semibold text-[var(--text-secondary)]">
+            v2
           </span>
         </div>
-        <span className="font-mono-data text-[11px] text-[var(--text-muted)]">
-          EPSG:4326 · SPATIAL ASSET OS
+
+        <span className="font-mono-data hidden rounded-full border border-black/[0.06] bg-white/75 px-3.5 py-1.5 text-[11px] text-[var(--text-secondary)] backdrop-blur-md sm:inline-block">
+          PT INTI BANDUNG · SPATIAL ASSET OS
         </span>
       </header>
 
-      {/* Main Centered Login Card */}
-      <main className="relative z-10 flex flex-1 items-center justify-center px-4 py-12">
-        <div className="w-full max-w-[400px] rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)]">
-          <div className="border-b border-[var(--border-subtle)] px-6 py-5">
-            <p className="type-micro-label mb-1.5">Operator Authentication</p>
-            <h1 className="type-page-title">Sign in to INTIVA</h1>
-            <p className="mt-1 text-[13px] text-[var(--text-secondary)]">
-              Access spatial floorplans, asset telemetry, and contract allocation controls.
+      {/* Main Centered Frosted Login Card */}
+      <main className="relative z-10 flex flex-1 items-center justify-center px-4 py-10">
+        <div className="w-full max-w-[440px] overflow-hidden rounded-[24px] border border-black/[0.07] bg-white/90 shadow-[0_24px_70px_rgba(14,15,18,0.08)] backdrop-blur-xl">
+          <div className="border-b border-black/[0.05] px-8 pt-8 pb-6">
+            <p className="type-micro-label mb-2">Workspace Authentication</p>
+            <h1 className="text-[28px] font-semibold tracking-[-0.03em] leading-tight text-[var(--ink)]">
+              Sign in to INTIVA
+            </h1>
+            <p className="mt-1.5 text-[14px] text-[var(--text-secondary)]">
+              Access spatial floorplans, portfolio telemetry, and commercial lease controls.
             </p>
           </div>
 
-          <form onSubmit={handleSubmit} className="space-y-4 px-6 py-5">
+          <form onSubmit={handleSubmit} className="space-y-4 px-8 py-6">
             {errorMsg && (
               <div
                 role="alert"
-                className="flex items-start gap-2.5 rounded-md border border-[var(--brand-danger-border)] bg-[var(--brand-danger-surface)] px-3 py-2.5 text-[12px] text-[var(--brand-danger-text)]"
+                className="flex items-start gap-2.5 rounded-[16px] border border-[var(--brand-danger-border)] bg-[var(--brand-danger-surface)] px-4 py-3 text-[13px] text-[var(--brand-danger-text)]"
               >
                 <AlertCircle className="mt-0.5 size-4 shrink-0" />
                 <span>{errorMsg}</span>
@@ -102,7 +95,7 @@ export function LoginPage() {
                 Email Address
               </label>
               <div className="relative">
-                <Mail className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-[var(--text-muted)]" />
+                <Mail className="pointer-events-none absolute left-4 top-1/2 size-4 -translate-y-1/2 text-[var(--text-muted)]" />
                 <Input
                   id="login-email"
                   type="email"
@@ -111,7 +104,7 @@ export function LoginPage() {
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
                   placeholder="admin@intiva.id"
-                  className="pl-9"
+                  className="pl-10"
                   hasError={Boolean(errorMsg)}
                 />
               </div>
@@ -122,7 +115,7 @@ export function LoginPage() {
                 Password
               </label>
               <div className="relative">
-                <Lock className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-[var(--text-muted)]" />
+                <Lock className="pointer-events-none absolute left-4 top-1/2 size-4 -translate-y-1/2 text-[var(--text-muted)]" />
                 <Input
                   id="login-password"
                   type="password"
@@ -132,21 +125,21 @@ export function LoginPage() {
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   placeholder="••••••••"
-                  className="pl-9"
+                  className="pl-10"
                   hasError={Boolean(errorMsg)}
                 />
               </div>
             </div>
 
-            <Button type="submit" className="w-full" disabled={submitting}>
+            <Button type="submit" className="mt-2 w-full" disabled={submitting}>
               {submitting ? 'Authenticating...' : 'Continue to Workspace'}
               {!submitting && <ArrowRight className="size-4" />}
             </Button>
           </form>
 
-          {/* Seeded Role Switcher Helper for local verification */}
-          <div className="border-t border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-6 py-4 rounded-b-lg">
-            <div className="type-micro-label mb-2">Seeded Development Accounts</div>
+          {/* Seeded Role Switcher Helper */}
+          <div className="border-t border-black/[0.05] bg-black/[0.02] px-8 py-5">
+            <div className="type-micro-label mb-2.5">Seeded Quick-Access Accounts</div>
             <div className="grid grid-cols-3 gap-2">
               {QUICK_ACCOUNTS.map((acc) => (
                 <button
@@ -157,9 +150,9 @@ export function LoginPage() {
                     setPassword(acc.pass);
                     setErrorMsg(null);
                   }}
-                  className="rounded-md border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2 py-1.5 text-left transition-colors hover:border-[var(--border-strong)] hover:bg-[var(--bg-elevated)] cursor-pointer"
+                  className="rounded-[14px] border border-black/[0.07] bg-white px-3 py-2 text-left transition-all hover:border-black/[0.18] hover:shadow-xs cursor-pointer"
                 >
-                  <div className="text-[11px] font-medium text-[var(--text-primary)] truncate">
+                  <div className="text-[12px] font-semibold text-[var(--ink)] truncate">
                     {acc.label}
                   </div>
                   <div className="font-mono-data text-[10px] text-[var(--text-muted)] truncate">
@@ -172,8 +165,8 @@ export function LoginPage() {
         </div>
       </main>
 
-      <footer className="relative z-10 flex h-11 items-center justify-between border-t border-[var(--border-subtle)] bg-[var(--bg-surface)] px-6 text-[11px] text-[var(--text-muted)]">
-        <span>INTIVA v2 · Spatial Asset Management</span>
+      <footer className="relative z-10 flex h-12 items-center justify-between px-6 lg:px-10 text-[12px] text-[var(--text-muted)]">
+        <span>INTIVA v2 · Luxury Spatial Asset Management</span>
         <span className="font-mono-data">HttpOnly Session Auth · RBAC</span>
       </footer>
     </div>

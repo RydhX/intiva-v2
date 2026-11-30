@@ -185,34 +185,34 @@ export function AssetFormDrawer({
       role="dialog"
       aria-modal="true"
       aria-label={mode === 'create' ? 'Create Asset' : 'Edit Asset'}
-      className="fixed inset-0 z-50 flex justify-end bg-[var(--brand-primary)]/25 backdrop-blur-[1px]"
+      className="fixed inset-0 z-50 flex justify-end bg-[#0E0F12]/28 p-3 backdrop-blur-[3px]"
     >
       <div className="fixed inset-0" onClick={onClose} />
       <motion.div
-        initial={{ x: '100%' }}
+        initial={{ x: '104%' }}
         animate={{ x: 0 }}
-        exit={{ x: '100%' }}
+        exit={{ x: '104%' }}
         transition={ARCHITECTURAL_TRANSITION}
-        className="relative z-10 flex h-full w-full max-w-[460px] flex-col border-l border-[var(--border-subtle)] bg-[var(--bg-surface)] shadow-md"
+        className="relative z-10 flex h-full w-full max-w-[460px] flex-col overflow-hidden rounded-[20px] border border-black/[0.08] bg-white/95 shadow-[0_24px_70px_rgba(14,15,18,0.20)] backdrop-blur-2xl"
       >
         {/* Header */}
-        <div className="flex items-center justify-between border-b border-[var(--border-subtle)] px-5 py-4">
+        <div className="flex items-center justify-between border-b border-black/[0.06] p-6">
           <div>
             <p className="type-micro-label">
               {mode === 'create' ? 'Asset Registration' : 'Asset Record Update'}
             </p>
-            <h2 className="mt-0.5 text-[16px] font-semibold tracking-[-0.01em]">
+            <h2 className="mt-1 text-[18px] font-semibold tracking-[-0.02em]">
               {mode === 'create' ? 'Register New Asset' : `Edit ${asset?.code}`}
             </h2>
           </div>
-          <Button variant="ghost" size="compactIcon" onClick={onClose} aria-label="Close drawer">
+          <Button variant="outline" size="compactIcon" onClick={onClose} aria-label="Close drawer">
             <X className="size-4" />
           </Button>
         </div>
 
         {/* Form Body */}
         <form onSubmit={handleSubmit} className="flex flex-1 flex-col overflow-hidden">
-          <div className="flex-1 space-y-4 overflow-y-auto px-5 py-4">
+          <div className="flex-1 space-y-5 overflow-y-auto p-6">
             {error && (
               <div className="flex items-start gap-2 rounded-md border border-[var(--brand-danger-border)] bg-[var(--brand-danger-surface)] px-3 py-2 text-[12px] text-[var(--brand-danger-text)]">
                 <AlertCircle className="mt-0.5 size-4 shrink-0" />
@@ -328,7 +328,7 @@ export function AssetFormDrawer({
             </div>
 
             {/* Category-Specific Typed Specs */}
-            <div className="space-y-3 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-3.5">
+            <div className="space-y-3 rounded-[18px] border border-black/[0.06] bg-[var(--canvas)]/70 p-4">
               <div className="type-micro-label">
                 {category} Technical Specs (JSONB)
               </div>
@@ -507,7 +507,7 @@ export function AssetFormDrawer({
           </div>
 
           {/* Sticky Footer */}
-          <div className="flex items-center justify-end gap-2 border-t border-[var(--border-subtle)] bg-[var(--bg-surface)] px-5 py-3.5">
+          <div className="flex items-center justify-end gap-2.5 border-t border-black/[0.06] bg-white/90 px-6 py-4">
             <Button type="button" variant="outline" onClick={onClose}>
               Cancel
             </Button>

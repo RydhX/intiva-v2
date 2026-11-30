@@ -5,6 +5,7 @@ import {
   formatAreaSqm,
 } from '@intiva/shared';
 import {
+  Check,
   FileCode2,
   Maximize2,
   Minus,
@@ -12,6 +13,7 @@ import {
   Upload,
 } from 'lucide-react';
 import {
+  type MouseEvent as ReactMouseEvent,
   type PointerEvent as ReactPointerEvent,
   useCallback,
   useEffect,
@@ -32,9 +34,11 @@ interface SvgFloorplanCanvasProps {
   assets: FloorplanAssetItem[];
   loading: boolean;
   selectedAssetId: string | null;
+  cartAssetIds?: ReadonlySet<string>;
+  selectMode?: boolean;
   drawerOpen: boolean;
   isAdmin: boolean;
-  onSelectAsset: (assetId: string) => void;
+  onSelectAsset: (assetId: string, modifiers?: { shiftKey: boolean }) => void;
   onOpenImportModal: () => void;
 }
 
@@ -69,6 +73,8 @@ export function SvgFloorplanCanvas({
   assets,
   loading,
   selectedAssetId,
+  cartAssetIds,
+  selectMode = false,
   drawerOpen,
   isAdmin,
   onSelectAsset,
@@ -76,6 +82,8 @@ export function SvgFloorplanCanvas({
 }: SvgFloorplanCanvasProps) {
   const viewportRef = useRef<HTMLDivElement | null>(null);
   const svgHostRef = useRef<HTMLDivElement | null>(null);
+  const lastPointerHandledAtRef = useRef<number>(0);
+  const lastWasPanRef = useRef<boolean>(false);
 
   const [transform, setTransform] = useState<CanvasTransform>({ x: 0, y: 0, scale: 1 });
   const [fitBaselineScale, setFitBaselineScale] = useState(1);
@@ -86,6 +94,7 @@ export function SvgFloorplanCanvas({
   const dragStateRef = useRef<{
     active: boolean;
     didMove: boolean;
+    shiftKey: boolean;
     pointerId: number;
     startClientX: number;
     startClientY: number;
@@ -94,6 +103,7 @@ export function SvgFloorplanCanvas({
   }>({
     active: false,
     didMove: false,
+    shiftKey: false,
     pointerId: -1,
     startClientX: 0,
     startClientY: 0,
@@ -119,18 +129,18 @@ export function SvgFloorplanCanvas({
     return map;
   }, [assets]);
 
-  // Compute ideal fit-to-viewport transform accounting for top bar, bottom legend, and optional 420px drawer
+  // Compute ideal fit-to-viewport transform accounting for top bar, bottom legend, and optional 460px floating drawer
   const computeFitTransform = useCallback(
     (withDrawer: boolean): CanvasTransform => {
       const vp = viewportRef.current;
-      if (!vp) return { x: 40, y: 80, scale: 1 };
+      if (!vp) return { x: 44, y: 88, scale: 1 };
 
       const vpW = vp.clientWidth;
       const vpH = vp.clientHeight;
-      const padLeft = 40;
-      const padRight = withDrawer ? 452 : 40;
-      const padTop = 84;
-      const padBottom = 108;
+      const padLeft = 44;
+      const padRight = withDrawer ? 496 : 44;
+      const padTop = 92;
+      const padBottom = 124;
 
       const usableW = Math.max(200, vpW - padLeft - padRight);
       const usableH = Math.max(200, vpH - padTop - padBottom);
@@ -175,7 +185,16 @@ export function SvgFloorplanCanvas({
       svgEl.style.height = '100%';
       svgEl.style.display = 'block';
       svgEl.style.userSelect = 'none';
+      svgEl.style.webkitUserSelect = 'none';
+      svgEl.classList.add('select-none');
       svgEl.setAttribute('data-testid', 'floorplan-svg-root');
+
+      // Prevent SVG text/tspan labels from capturing pointer clicks or Shift+Click selection
+      svgEl.querySelectorAll<SVGElement>('text, tspan').forEach((textEl) => {
+        textEl.style.userSelect = 'none';
+        textEl.style.webkitUserSelect = 'none';
+        textEl.style.pointerEvents = 'none';
+      });
     }
 
     // Fit cleanly after SVG mounts
@@ -206,8 +225,6 @@ export function SvgFloorplanCanvas({
     const svgEl = host.querySelector('svg');
     if (!svgEl) return;
 
-    // Neutralize any unmapped CorelDRAW unit shapes so raw neon yellow never leaks,
-    // while leaving <defs>/<clipPath>/<mask> and structural background shapes untouched.
     const allShapes = svgEl.querySelectorAll<SVGElement>('polygon[id], rect[id], path[id]');
     allShapes.forEach((el) => {
       if (el.closest('defs, clipPath, mask, pattern, symbol')) return;
@@ -216,10 +233,12 @@ export function SvgFloorplanCanvas({
       el.removeAttribute('data-asset-id');
       el.removeAttribute('data-asset-code');
       el.removeAttribute('data-display-status');
+      el.removeAttribute('data-cart-selected');
       el.style.fill = '#94A3B8';
       el.style.fillOpacity = '0.14';
       el.style.stroke = '#64748B';
       el.style.strokeWidth = '1px';
+      el.style.filter = '';
       el.style.vectorEffect = 'non-scaling-stroke';
       el.style.cursor = 'default';
     });
@@ -235,26 +254,61 @@ export function SvgFloorplanCanvas({
       if (!target) continue;
 
       const token = STATUS_TOKENS[asset.displayStatus] ?? STATUS_TOKENS.INACTIVE;
+      const isCartSelected = Boolean(cartAssetIds?.has(asset.id));
       const isSelected = asset.id === selectedAssetId;
       const isHovered = asset.id === hoveredAssetId;
+      const isEligibleForCart =
+        asset.category === 'SPACE' &&
+        asset.status === 'AVAILABLE' &&
+        asset.displayStatus === 'AVAILABLE';
 
       target.setAttribute('data-asset-id', asset.id);
       target.setAttribute('data-asset-code', asset.code);
       target.setAttribute('data-display-status', asset.displayStatus);
+      target.setAttribute('data-cart-selected', isCartSelected ? 'true' : 'false');
       target.setAttribute('role', 'button');
-      target.setAttribute('aria-label', `${asset.code} ${asset.name} (${token.label})`);
+      target.setAttribute(
+        'aria-label',
+        `${asset.code} ${asset.name} (${token.label})${isCartSelected ? ' — Selected in cart' : ''}`,
+      );
 
       target.style.fill = token.map.fill;
-      target.style.fillOpacity = isSelected ? '0.62' : isHovered ? '0.52' : '0.36';
-      target.style.stroke = isSelected ? '#2563EB' : token.map.stroke;
-      target.style.strokeWidth = isSelected ? '3.5px' : isHovered ? '2.5px' : '2px';
+      target.style.fillOpacity = isCartSelected
+        ? isHovered
+          ? '0.68'
+          : '0.58'
+        : isSelected
+          ? '0.62'
+          : selectMode && !isEligibleForCart
+            ? isHovered
+              ? '0.28'
+              : '0.22'
+            : isHovered
+              ? '0.50'
+              : '0.35';
+      target.style.stroke = isCartSelected
+        ? '#0E0F12'
+        : isSelected
+          ? '#2E5BFF'
+          : token.map.stroke;
+      target.style.strokeWidth = isCartSelected
+        ? '3px'
+        : isSelected
+          ? '3.5px'
+          : isHovered
+            ? '2.5px'
+            : '2px';
+      target.style.filter = isCartSelected
+        ? 'drop-shadow(0 2px 6px rgba(14, 15, 18, 0.24))'
+        : '';
       target.style.vectorEffect = 'non-scaling-stroke';
-      target.style.cursor = 'pointer';
-      target.style.transition = 'fill-opacity 140ms ease, stroke-width 140ms ease';
+      target.style.cursor = selectMode && !isEligibleForCart ? 'not-allowed' : 'pointer';
+      target.style.transition =
+        'fill-opacity 140ms ease, stroke-width 140ms ease, stroke 140ms ease';
     }
-  }, [svgContent, assets, hoveredAssetId, selectedAssetId]);
+  }, [svgContent, assets, hoveredAssetId, selectedAssetId, cartAssetIds, selectMode]);
 
-  // 3. Smooth cursor-centered wheel zoom (non-passive so preventDefault works cleanly)
+  // 3. Smooth cursor-centered wheel zoom
   useEffect(() => {
     const vp = viewportRef.current;
     if (!vp) return;
@@ -286,7 +340,7 @@ export function SvgFloorplanCanvas({
   const zoomByButton = (factor: number) => {
     const vp = viewportRef.current;
     if (!vp) return;
-    const centerX = (vp.clientWidth - (drawerOpen ? 420 : 0)) / 2;
+    const centerX = (vp.clientWidth - (drawerOpen ? 472 : 0)) / 2;
     const centerY = vp.clientHeight / 2;
     setTransform((prev) => {
       const nextScale = clamp(prev.scale * factor, MIN_SCALE, MAX_SCALE);
@@ -305,11 +359,19 @@ export function SvgFloorplanCanvas({
     return matched?.getAttribute('data-asset-id') ?? null;
   };
 
+  const handleMouseDown = (e: ReactMouseEvent<HTMLDivElement>) => {
+    if (e.shiftKey) {
+      e.preventDefault();
+    }
+  };
+
   const handlePointerDown = (e: ReactPointerEvent<HTMLDivElement>) => {
     if (e.button !== 0 || !svgContent) return;
+    lastWasPanRef.current = false;
     dragStateRef.current = {
       active: true,
       didMove: false,
+      shiftKey: e.shiftKey,
       pointerId: e.pointerId,
       startClientX: e.clientX,
       startClientY: e.clientY,
@@ -325,6 +387,7 @@ export function SvgFloorplanCanvas({
       const dy = e.clientY - drag.startClientY;
       if (!drag.didMove && Math.hypot(dx, dy) > 4) {
         drag.didMove = true;
+        lastWasPanRef.current = true;
         setIsPanning(true);
         setTooltip(null);
       }
@@ -360,21 +423,39 @@ export function SvgFloorplanCanvas({
   const handlePointerUp = (e: ReactPointerEvent<HTMLDivElement>) => {
     const drag = dragStateRef.current;
     const wasClick = drag.active && !drag.didMove;
+    const shiftKey = Boolean(e.shiftKey || drag.shiftKey);
     drag.active = false;
     drag.didMove = false;
+    drag.shiftKey = false;
     setIsPanning(false);
 
     if (wasClick) {
       const assetId = findAssetIdFromEventTarget(e.target);
       if (assetId) {
-        onSelectAsset(assetId);
+        lastPointerHandledAtRef.current = performance.now();
+        onSelectAsset(assetId, { shiftKey });
       }
+    }
+  };
+
+  const handleClick = (e: ReactMouseEvent<HTMLDivElement>) => {
+    if (lastWasPanRef.current) {
+      lastWasPanRef.current = false;
+      return;
+    }
+    if (performance.now() - lastPointerHandledAtRef.current < 120) {
+      return;
+    }
+    const assetId = findAssetIdFromEventTarget(e.target);
+    if (assetId) {
+      onSelectAsset(assetId, { shiftKey: e.shiftKey });
     }
   };
 
   const handlePointerLeave = () => {
     dragStateRef.current.active = false;
     dragStateRef.current.didMove = false;
+    dragStateRef.current.shiftKey = false;
     setIsPanning(false);
     setHoveredAssetId(null);
     setTooltip(null);
@@ -386,46 +467,50 @@ export function SvgFloorplanCanvas({
     <div
       ref={viewportRef}
       data-testid="svg-floorplan-canvas"
+      onMouseDown={handleMouseDown}
       onPointerDown={handlePointerDown}
       onPointerMove={handlePointerMove}
       onPointerUp={handlePointerUp}
+      onClick={handleClick}
       onPointerLeave={handlePointerLeave}
       className={cn(
         'relative h-full w-full overflow-hidden select-none',
         isPanning ? 'cursor-grabbing' : svgContent ? 'cursor-grab' : 'cursor-default',
       )}
       style={{
-        backgroundColor: '#F7F8FA',
-        backgroundImage: 'radial-gradient(#CBD5E1 1px, transparent 1px)',
-        backgroundSize: '20px 20px',
+        userSelect: 'none',
+        WebkitUserSelect: 'none',
+        backgroundColor: '#F4F4F1',
+        backgroundImage: 'radial-gradient(rgba(14, 15, 18, 0.12) 1px, transparent 1px)',
+        backgroundSize: '22px 22px',
       }}
     >
       {/* Loading Overlay */}
       {loading && !svgContent && (
         <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
-          <div className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)]/95 px-4 py-3 text-[12px] font-medium text-[var(--text-secondary)] shadow-sm">
+          <div className="rounded-full border border-black/[0.08] bg-white/92 px-5 py-3 text-[13px] font-medium text-[var(--text-secondary)] shadow-[0_12px_32px_rgba(14,15,18,0.08)] backdrop-blur-xl">
             Loading {floorCode} architectural floorplan...
           </div>
         </div>
       )}
 
-      {/* Empty State when a floor has no SVG uploaded yet (e.g., L11 or GD-B1) */}
+      {/* Empty State when a floor has no SVG uploaded yet */}
       {!loading && !svgContent && (
         <div className="absolute inset-0 flex items-center justify-center p-6">
-          <div className="w-full max-w-[400px] rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-6 text-center shadow-sm">
-            <div className="mx-auto flex size-11 items-center justify-center rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[var(--text-secondary)]">
+          <div className="w-full max-w-[420px] rounded-[20px] border border-black/[0.08] bg-white/92 p-7 text-center shadow-[0_16px_44px_rgba(14,15,18,0.08)] backdrop-blur-xl">
+            <div className="mx-auto flex size-12 items-center justify-center rounded-full border border-black/[0.06] bg-[var(--canvas)] text-[var(--text-secondary)]">
               <FileCode2 className="size-5" />
             </div>
-            <p className="type-micro-label mt-3">{floorCode}</p>
-            <h3 className="mt-1 text-[15px] font-semibold text-[var(--text-primary)]">
+            <p className="type-micro-label mt-4">{floorCode}</p>
+            <h3 className="mt-1 text-[17px] font-semibold tracking-[-0.02em] text-[var(--ink)]">
               No Floorplan SVG Uploaded for {floorName}
             </h3>
-            <p className="mt-1.5 text-[12px] leading-relaxed text-[var(--text-secondary)]">
+            <p className="mt-2 text-[13.5px] leading-relaxed text-[var(--text-secondary)]">
               Upload a non-georeferenced architectural SVG floorplan (with room polygon IDs) to
               activate interactive room status coloring and unit inspection on this floor.
             </p>
             {isAdmin && (
-              <Button className="mt-4" onClick={onOpenImportModal}>
+              <Button className="mt-5" onClick={onOpenImportModal}>
                 <Upload className="size-4" />
                 Import SVG Floorplan
               </Button>
@@ -444,18 +529,18 @@ export function SvgFloorplanCanvas({
             transform: `translate3d(${transform.x}px, ${transform.y}px, 0) scale(${transform.scale})`,
           }}
         >
-          <div className="h-full w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-3 shadow-sm">
-            <div ref={svgHostRef} className="h-full w-full" />
+          <div className="h-full w-full select-none rounded-[20px] border border-black/[0.08] bg-white p-4 shadow-[0_14px_40px_rgba(14,15,18,0.06)]">
+            <div ref={svgHostRef} className="h-full w-full select-none" />
           </div>
         </div>
       )}
 
-      {/* Bottom-Right CAD Zoom & Fit Controls */}
+      {/* Bottom-Right Frosted Pill Zoom & Fit Controls (20px edge margin) */}
       {svgContent && (
         <div
           className={cn(
-            'pointer-events-auto absolute bottom-4 z-10 flex items-center gap-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)]/95 p-1 shadow-sm backdrop-blur-md transition-[right] duration-200',
-            drawerOpen ? 'right-[436px]' : 'right-4',
+            'pointer-events-auto absolute bottom-5 z-10 flex items-center gap-1 rounded-full border border-black/[0.08] bg-white/88 p-1.5 shadow-[0_10px_32px_rgba(14,15,18,0.08)] backdrop-blur-xl transition-[right] duration-200',
+            drawerOpen ? 'right-[488px]' : 'right-5',
           )}
           onPointerDown={(e) => e.stopPropagation()}
           onPointerUp={(e) => e.stopPropagation()}
@@ -473,7 +558,7 @@ export function SvgFloorplanCanvas({
           </Button>
           <span
             data-testid="zoom-readout"
-            className="min-w-[44px] text-center font-mono-data text-[11px] font-medium text-[var(--text-secondary)]"
+            className="min-w-[48px] text-center font-mono-data text-[11.5px] font-semibold text-[var(--ink)]"
           >
             {zoomPercent}%
           </span>
@@ -487,7 +572,7 @@ export function SvgFloorplanCanvas({
           >
             <Plus className="size-3.5" />
           </Button>
-          <div className="mx-0.5 h-4 w-px bg-[var(--border-subtle)]" />
+          <div className="mx-0.5 h-4 w-px bg-black/[0.08]" />
           <Button
             type="button"
             variant="ghost"
@@ -501,36 +586,42 @@ export function SvgFloorplanCanvas({
         </div>
       )}
 
-      {/* Crisp Floating Room Hover Tooltip */}
+      {/* Floating Frosted Room Hover Tooltip */}
       {tooltip && !isPanning && (
         <div
-          className="pointer-events-none absolute z-30 w-56 rounded-lg border border-[var(--border-strong)] bg-[var(--bg-surface)]/95 px-3 py-2.5 shadow-md backdrop-blur-sm"
+          className="pointer-events-none absolute z-30 w-60 rounded-[18px] border border-black/[0.10] bg-white/94 px-4 py-3 shadow-[0_16px_40px_rgba(14,15,18,0.12)] backdrop-blur-xl"
           style={{
-            left: Math.min(tooltip.x + 16, (viewportRef.current?.clientWidth ?? 900) - 244),
+            left: Math.min(tooltip.x + 16, (viewportRef.current?.clientWidth ?? 900) - 256),
             top: Math.max(tooltip.y - 14, 14),
           }}
         >
           <div className="flex items-center justify-between gap-2">
-            <span className="font-mono-data text-[12px] font-semibold text-[var(--text-primary)]">
+            <span className="font-mono-data text-[12.5px] font-semibold text-[var(--ink)]">
               {tooltip.asset.code}
             </span>
             <StatusBadge status={tooltip.asset.displayStatus} />
           </div>
-          <div className="mt-1 truncate text-[12px] text-[var(--text-secondary)]">
+          <div className="mt-1 truncate text-[13px] font-medium text-[var(--text-secondary)]">
             {tooltip.asset.name}
           </div>
-          <div className="mt-1.5 flex items-center justify-between border-t border-[var(--border-subtle)] pt-1.5 font-mono-data text-[11px]">
+          <div className="mt-2 flex items-center justify-between border-t border-black/[0.06] pt-2 font-mono-data text-[11.5px]">
             <span className="text-[var(--text-muted)]">Area</span>
-            <span className="font-medium text-[var(--text-primary)]">
+            <span className="font-semibold text-[var(--ink)]">
               {tooltip.asset.areaSqm !== null ? formatAreaSqm(tooltip.asset.areaSqm) : '—'}
             </span>
           </div>
           {tooltip.asset.tenantName && (
-            <div className="mt-1 truncate text-[11px] text-[var(--text-muted)]">
+            <div className="mt-1 truncate text-[11.5px] text-[var(--text-muted)]">
               Tenant:{' '}
-              <span className="font-medium text-[var(--text-primary)]">
+              <span className="font-medium text-[var(--ink)]">
                 {tooltip.asset.tenantName}
               </span>
+            </div>
+          )}
+          {isAdmin && cartAssetIds?.has(tooltip.asset.id) && (
+            <div className="mt-2 inline-flex items-center gap-1 rounded-full bg-[#0E0F12] px-2.5 py-0.5 text-[10.5px] font-semibold text-white">
+              <Check className="size-3" />
+              <span>Selected in Cart</span>
             </div>
           )}
         </div>

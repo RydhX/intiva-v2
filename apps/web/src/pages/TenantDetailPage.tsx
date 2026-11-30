@@ -87,12 +87,12 @@ export function TenantDetailPage() {
   }
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-6">
       {/* Breadcrumb & Header */}
       <div className="space-y-2">
         <Link
           to="/tenants"
-          className="inline-flex items-center gap-1.5 text-[12px] text-[var(--text-muted)] hover:text-[var(--text-primary)]"
+          className="inline-flex items-center gap-1.5 text-[13px] font-medium text-[var(--text-muted)] hover:text-[var(--ink)]"
         >
           <ArrowLeft className="size-3.5" /> Commercial Tenants
         </Link>
@@ -106,8 +106,8 @@ export function TenantDetailPage() {
             )}
           </div>
           {isAdmin && (
-            <Button variant="outline" size="compact" onClick={() => setEditOpen(true)}>
-              <Pencil className="size-3.5" />
+            <Button variant="outline" onClick={() => setEditOpen(true)}>
+              <Pencil className="size-4" />
               Edit Tenant
             </Button>
           )}

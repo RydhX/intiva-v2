@@ -5,12 +5,16 @@ import {
   STATUS_TOKENS,
   type SpatialStatus,
   formatAreaSqm,
+  formatIdr,
   formatPercent,
 } from '@intiva/shared';
 import { AnimatePresence, motion } from 'framer-motion';
 import {
+  AlertCircle,
   ArrowLeft,
   Building2,
+  CheckSquare,
+  ChevronUp,
   Layers,
   Map as MapIcon,
   Maximize2,
@@ -22,14 +26,14 @@ import type { GeoJSONSource, MapLayerMouseEvent } from 'maplibre-gl';
 import maplibreWorkerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url';
 import 'maplibre-gl/dist/maplibre-gl.css';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { AssetInspectorDrawer } from '@/components/map/AssetInspectorDrawer';
 import { ImportSvgModal } from '@/components/map/ImportSvgModal';
 import { SvgFloorplanCanvas } from '@/components/map/SvgFloorplanCanvas';
 import { Button } from '@/components/ui/button';
 import { useAuth } from '@/contexts/AuthContext';
 import { api } from '@/lib/api';
-import { ARCHITECTURAL_TRANSITION, cn } from '@/lib/utils';
+import { ARCHITECTURAL_EASE, ARCHITECTURAL_TRANSITION, cn } from '@/lib/utils';
 
 // Pin MapLibre GL v6 WebWorker URL cleanly for both Vite dev and production builds
 maplibregl.setWorkerUrl(maplibreWorkerUrl);
@@ -46,16 +50,21 @@ const LEGEND_STATUSES: readonly SpatialStatus[] = [
   'RETIRED',
 ];
 
-function readCssToken(varName: string, fallback: string): string {
-  if (typeof window === 'undefined') return fallback;
-  const val = getComputedStyle(document.documentElement).getPropertyValue(varName).trim();
-  return val || fallback;
-}
-
 interface BuildingHoverTooltip {
   x: number;
   y: number;
   building: LocationTreeNode;
+}
+
+interface SpatialCartUnit {
+  id: string;
+  code: string;
+  name: string;
+  floorId: string;
+  floorCode: string;
+  buildingCode: string | null;
+  areaSqm: number;
+  basePriceIdr: number;
 }
 
 function collectSites(tree: LocationTreeNode[]): LocationTreeNode[] {
@@ -170,6 +179,7 @@ function computeCombinedBbox(nodes: LocationTreeNode[]): GeoBbox | null {
 export function MapWorkspacePage() {
   const { user } = useAuth();
   const isAdmin = user?.role === 'admin';
+  const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
 
   // Spatial tree state
@@ -190,6 +200,14 @@ export function MapWorkspacePage() {
     () => searchParams.get('assetId'),
   );
 
+  // Admin-only Multi-Room Spatial Cart state (persisted across floors & Kawasan Map)
+  const [selectMode, setSelectMode] = useState(false);
+  const [selectedCartUnits, setSelectedCartUnits] = useState<SpatialCartUnit[]>([]);
+  const [cartPopoverOpen, setCartPopoverOpen] = useState(false);
+  const [cartFeedback, setCartFeedback] = useState<string | null>(null);
+  const feedbackTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const cartBarRef = useRef<HTMLDivElement | null>(null);
+
   // Mode 1 MapLibre state
   const mapContainerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<maplibregl.Map | null>(null);
@@ -206,6 +224,9 @@ export function MapWorkspacePage() {
   const primarySite = sites[0] ?? null;
   const buildings = useMemo(() => collectBuildings(tree), [tree]);
 
+  const treeRef = useRef<LocationTreeNode[]>([]);
+  treeRef.current = tree;
+  const siteBboxRef = useRef<GeoBbox | null>(null);
   const buildingsRef = useRef<LocationTreeNode[]>([]);
   buildingsRef.current = buildings;
 
@@ -231,6 +252,7 @@ export function MapWorkspacePage() {
     const bldgBbox = computeCombinedBbox(buildings);
     return bldgBbox ?? primarySite?.bbox ?? null;
   }, [buildings, primarySite]);
+  siteBboxRef.current = siteBbox;
 
   const selectedAssetPreview = useMemo(() => {
     if (!selectedAssetId || !floorplan) return null;
@@ -252,7 +274,7 @@ export function MapWorkspacePage() {
     void loadTree();
   }, [loadTree]);
 
-  // 2. Sync deep links (?buildingId=&floorId=&assetId=) from /assets "Locate" button
+  // 2. Sync deep links (?buildingId=&floorId=&assetId=) from /assets "Locate" or Cmd+K
   useEffect(() => {
     if (buildings.length === 0) return;
 
@@ -295,7 +317,6 @@ export function MapWorkspacePage() {
       const bldgFloors = building.children
         .filter((c) => c.type === 'FLOOR')
         .sort((a, b) => a.levelOrder - b.levelOrder);
-      // Prefer first floor that has an SVG uploaded (e.g., GKP L1), or first floor
       const defaultFloor =
         (preferredFloorId ? bldgFloors.find((f) => f.id === preferredFloorId) : undefined) ??
         bldgFloors.find((f) => Boolean(f.svgSourceUrl)) ??
@@ -348,6 +369,156 @@ export function MapWorkspacePage() {
     setSearchParams(next);
   };
 
+  // Spatial Cart helpers (Admin-only)
+  const cartAssetIdSet = useMemo(
+    () => new Set(selectedCartUnits.map((u) => u.id)),
+    [selectedCartUnits],
+  );
+
+  const totalCartAreaSqm = useMemo(
+    () => selectedCartUnits.reduce((sum, u) => sum + (u.areaSqm || 0), 0),
+    [selectedCartUnits],
+  );
+
+  const totalCartBaseRateIdr = useMemo(
+    () => selectedCartUnits.reduce((sum, u) => sum + (u.basePriceIdr || 0), 0),
+    [selectedCartUnits],
+  );
+
+  const showCartFeedback = useCallback((message: string) => {
+    if (feedbackTimerRef.current) {
+      clearTimeout(feedbackTimerRef.current);
+    }
+    setCartFeedback(message);
+    feedbackTimerRef.current = setTimeout(() => {
+      setCartFeedback(null);
+      feedbackTimerRef.current = null;
+    }, 3200);
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (feedbackTimerRef.current) {
+        clearTimeout(feedbackTimerRef.current);
+      }
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!isAdmin) {
+      setSelectMode(false);
+      setSelectedCartUnits([]);
+      setCartPopoverOpen(false);
+      setCartFeedback(null);
+    }
+  }, [isAdmin]);
+
+  useEffect(() => {
+    if (selectedCartUnits.length === 0 && cartPopoverOpen) {
+      setCartPopoverOpen(false);
+    }
+  }, [selectedCartUnits.length, cartPopoverOpen]);
+
+  useEffect(() => {
+    if (!cartPopoverOpen) return;
+    const handlePointerDownOutside = (e: PointerEvent) => {
+      if (cartBarRef.current && e.target instanceof Node && !cartBarRef.current.contains(e.target)) {
+        setCartPopoverOpen(false);
+      }
+    };
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setCartPopoverOpen(false);
+      }
+    };
+    document.addEventListener('pointerdown', handlePointerDownOutside);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('pointerdown', handlePointerDownOutside);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [cartPopoverOpen]);
+
+  const handleCanvasAssetSelect = (assetId: string, modifiers?: { shiftKey: boolean }) => {
+    const shiftPressed = Boolean(modifiers?.shiftKey);
+
+    if (isAdmin && (selectMode || shiftPressed)) {
+      // Allow deselecting an already-selected cart unit directly
+      if (cartAssetIdSet.has(assetId)) {
+        if (!selectMode && shiftPressed) {
+          setSelectMode(true);
+        }
+        setSelectedCartUnits((prev) => prev.filter((u) => u.id !== assetId));
+        return;
+      }
+
+      const asset = floorplan?.assets.find((a) => a.id === assetId);
+      if (!asset) return;
+
+      const isEligibleAvailableSpace =
+        asset.category === 'SPACE' &&
+        asset.status === 'AVAILABLE' &&
+        asset.displayStatus === 'AVAILABLE';
+
+      if (!isEligibleAvailableSpace) {
+        showCartFeedback('Only available units can be added to a contract');
+        return;
+      }
+
+      if (cartFeedback) {
+        setCartFeedback(null);
+      }
+
+      if (!selectMode && shiftPressed) {
+        setSelectMode(true);
+      }
+
+      if (selectedAssetId) {
+        setSelectedAssetId(null);
+        const next = new URLSearchParams(searchParams);
+        next.delete('assetId');
+        setSearchParams(next, { replace: true });
+      }
+
+      setSelectedCartUnits((prev) => {
+        if (prev.some((u) => u.id === asset.id)) {
+          return prev.filter((u) => u.id !== asset.id);
+        }
+        return [
+          ...prev,
+          {
+            id: asset.id,
+            code: asset.code,
+            name: asset.name,
+            floorId: activeFloor?.id ?? asset.locationId,
+            floorCode: activeFloor?.code ?? floorplan?.floor.code ?? '',
+            buildingCode: activeBuilding?.code ?? floorplan?.floor.buildingCode ?? null,
+            areaSqm: asset.areaSqm ?? 0,
+            basePriceIdr: asset.basePriceIdr ?? 0,
+          },
+        ];
+      });
+      return;
+    }
+
+    handleSelectAsset(assetId);
+  };
+
+  const handleRemoveCartUnit = (unitId: string) => {
+    setSelectedCartUnits((prev) => prev.filter((u) => u.id !== unitId));
+  };
+
+  const handleClearCart = () => {
+    setSelectedCartUnits([]);
+    setCartPopoverOpen(false);
+  };
+
+  const handleCreateContractFromCart = () => {
+    if (!isAdmin || selectedCartUnits.length === 0) return;
+    const idsParam = selectedCartUnits.map((u) => u.id).join(',');
+    navigate(`/contracts?newContract=1&assetIds=${idsParam}`);
+  };
+
   // 3. Load Mode 2 Floorplan SVG + live assets when activeFloor changes
   const loadFloorplan = useCallback(async (floorId: string) => {
     setFloorLoading(true);
@@ -369,10 +540,9 @@ export function MapWorkspacePage() {
   useEffect(() => {
     if (mode !== 'site' || !mapContainerRef.current) return;
 
-    const borderStrong = readCssToken('--border-strong', 'rgb(203, 213, 225)');
-    const textPrimary = readCssToken('--text-primary', 'rgb(15, 23, 42)');
-    const bgSurface = readCssToken('--bg-surface', 'rgb(255, 255, 255)');
-    const brandAccent = readCssToken('--brand-accent', 'rgb(37, 99, 235)');
+    const inkHex = '#0E0F12';
+    const surfaceHex = '#FFFFFF';
+    const cobaltHex = '#2E5BFF';
 
     const map = new maplibregl.Map({
       container: mapContainerRef.current,
@@ -388,23 +558,31 @@ export function MapWorkspacePage() {
     map.addControl(new maplibregl.AttributionControl({ compact: true }), 'bottom-right');
 
     map.on('load', () => {
+      const initialGeo =
+        treeRef.current.length > 0
+          ? buildKawasanGeoJson(treeRef.current)
+          : {
+              sites: { type: 'FeatureCollection' as const, features: [] },
+              buildings: { type: 'FeatureCollection' as const, features: [] },
+            };
+
       map.addSource('kawasan-sites', {
         type: 'geojson',
-        data: { type: 'FeatureCollection', features: [] },
+        data: initialGeo.sites,
       });
 
       map.addSource('kawasan-buildings', {
         type: 'geojson',
-        data: { type: 'FeatureCollection', features: [] },
+        data: initialGeo.buildings,
       });
 
-      // Site Perimeter (subtle architectural boundary)
+      // Site Perimeter (subtle Cobalt boundary)
       map.addLayer({
         id: 'site-fill',
         type: 'fill',
         source: 'kawasan-sites',
         paint: {
-          'fill-color': '#2563EB',
+          'fill-color': cobaltHex,
           'fill-opacity': 0.04,
         },
       });
@@ -414,30 +592,20 @@ export function MapWorkspacePage() {
         type: 'line',
         source: 'kawasan-sites',
         paint: {
-          'line-color': borderStrong,
+          'line-color': '#94A3B8',
           'line-width': 2,
           'line-dasharray': [5, 3],
         },
       });
 
-      // Building Footprints (architectural slate/blue fill, stronger tint if mapped units exist)
+      // Building Footprints (Cobalt fill when mapped units exist)
       map.addLayer({
         id: 'building-fill',
         type: 'fill',
         source: 'kawasan-buildings',
         paint: {
-          'fill-color': [
-            'case',
-            ['get', 'hasUnits'],
-            '#2563EB',
-            '#64748B',
-          ],
-          'fill-opacity': [
-            'case',
-            ['get', 'hasUnits'],
-            0.22,
-            0.14,
-          ],
+          'fill-color': ['case', ['get', 'hasUnits'], cobaltHex, '#64748B'],
+          'fill-opacity': ['case', ['get', 'hasUnits'], 0.24, 0.14],
         },
       });
 
@@ -448,18 +616,18 @@ export function MapWorkspacePage() {
         source: 'kawasan-buildings',
         filter: ['==', ['get', 'id'], ''],
         paint: {
-          'fill-color': brandAccent,
-          'fill-opacity': 0.34,
+          'fill-color': cobaltHex,
+          'fill-opacity': 0.38,
         },
       });
 
-      // Crisp Architectural Building Outline
+      // Crisp Ink Building Outline
       map.addLayer({
         id: 'building-outline',
         type: 'line',
         source: 'kawasan-buildings',
         paint: {
-          'line-color': textPrimary,
+          'line-color': inkHex,
           'line-width': 2,
           'line-opacity': 0.85,
         },
@@ -472,12 +640,12 @@ export function MapWorkspacePage() {
         source: 'kawasan-buildings',
         filter: ['==', ['get', 'id'], ''],
         paint: {
-          'line-color': brandAccent,
+          'line-color': cobaltHex,
           'line-width': 3,
         },
       });
 
-      // Building Labels WITH Collision Detection (text-allow-overlap: false so labels NEVER overlap)
+      // Building Labels WITH Collision Detection
       map.addLayer({
         id: 'building-label',
         type: 'symbol',
@@ -494,8 +662,8 @@ export function MapWorkspacePage() {
           'symbol-placement': 'point',
         },
         paint: {
-          'text-color': textPrimary,
-          'text-halo-color': bgSurface,
+          'text-color': inkHex,
+          'text-halo-color': surfaceHex,
           'text-halo-width': 2,
         },
       });
@@ -550,7 +718,7 @@ export function MapWorkspacePage() {
         [bbox[2], bbox[3]],
       ],
       {
-        padding: { top: 108, bottom: 88, left: 72, right: 72 },
+        padding: { top: 116, bottom: 96, left: 76, right: 76 },
         duration: 420,
         maxZoom: 18.6,
       },
@@ -611,7 +779,7 @@ export function MapWorkspacePage() {
   const totalFloorAssets = floorplan?.assets.length ?? 0;
 
   return (
-    <div className="relative h-full w-full overflow-hidden bg-[var(--bg-canvas)]">
+    <div className="relative z-0 h-full w-full overflow-hidden bg-[var(--canvas)]">
       {/* =====================================================================
           MODE 1 — SITE / KAWASAN MAP (PT INTI BANDUNG VIA MAPLIBRE GL JS)
           ===================================================================== */}
@@ -620,21 +788,21 @@ export function MapWorkspacePage() {
           <div
             ref={mapContainerRef}
             data-testid="kawasan-map-canvas"
-            className="h-full w-full"
+            className="relative z-0 h-full w-full"
           />
 
-          {/* Floating Top-Left Kawasan Site Header & Building Quick Jump Bar */}
-          <div className="pointer-events-none absolute left-4 right-4 top-4 z-10 flex flex-wrap items-center justify-between gap-2">
-            <div className="pointer-events-auto flex flex-wrap items-center gap-2 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)]/92 px-3 py-2 shadow-sm backdrop-blur-md">
-              <div className="flex items-center gap-2.5 border-r border-[var(--border-subtle)] pr-3">
-                <div className="flex size-8 items-center justify-center rounded-md border border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[var(--brand-accent)]">
+          {/* Floating Top-Left Frosted Pill Bar (20px edge margin) */}
+          <div className="pointer-events-none absolute left-5 right-5 top-5 z-10 flex flex-wrap items-center justify-between gap-2.5">
+            <div className="pointer-events-auto flex flex-wrap items-center gap-2 rounded-[24px] border border-black/[0.08] bg-white/88 px-3.5 py-2 shadow-[0_10px_32px_rgba(14,15,18,0.08)] backdrop-blur-xl">
+              <div className="flex items-center gap-2.5 border-r border-black/[0.07] pr-3.5">
+                <div className="flex size-9 items-center justify-center rounded-full bg-[var(--cobalt)]/12 text-[var(--cobalt)]">
                   <MapIcon className="size-4" />
                 </div>
                 <div className="leading-tight">
-                  <div className="text-[13px] font-semibold text-[var(--text-primary)]">
+                  <div className="text-[13.5px] font-semibold tracking-[-0.01em] text-[var(--ink)]">
                     {primarySite?.name ?? 'Kawasan Pusat PT INTI — Bandung'}
                   </div>
-                  <div className="font-mono-data text-[10px] text-[var(--text-muted)]">
+                  <div className="font-mono-data text-[10.5px] text-[var(--text-muted)]">
                     {primarySite
                       ? `${buildings.length} Buildings · ${primarySite.stats.totalUnits} Units · ${formatPercent(primarySite.stats.occupancyRate)} Occupancy`
                       : 'Loading PT INTI Bandung footprints...'}
@@ -642,7 +810,7 @@ export function MapWorkspacePage() {
                 </div>
               </div>
 
-              {/* Quick Building Drill-Down Chips */}
+              {/* Quick Building Drill-Down Pills */}
               <div className="flex flex-wrap items-center gap-1.5">
                 {buildings.map((bldg) => (
                   <button
@@ -652,15 +820,25 @@ export function MapWorkspacePage() {
                     onMouseEnter={() => setHoveredBuildingId(bldg.id)}
                     onMouseLeave={() => setHoveredBuildingId(null)}
                     className={cn(
-                      'flex h-8 items-center gap-1.5 rounded-md border px-2.5 text-[12px] font-medium transition-colors cursor-pointer',
+                      'flex h-8.5 items-center gap-1.5 rounded-full border px-3 text-[12px] font-medium transition-all cursor-pointer',
                       hoveredBuildingId === bldg.id
-                        ? 'border-[var(--brand-accent)] bg-[var(--brand-accent)]/10 text-[var(--brand-accent)]'
-                        : 'border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[var(--text-primary)] hover:border-[var(--border-strong)] hover:bg-[var(--bg-elevated)]',
+                        ? 'border-[var(--ink)] bg-[var(--ink)] text-white shadow-sm'
+                        : 'border-black/[0.08] bg-black/[0.03] text-[var(--ink)] hover:border-black/[0.18] hover:bg-white',
                     )}
                   >
-                    <Building2 className="size-3.5 text-[var(--text-muted)]" />
+                    <Building2
+                      className={cn(
+                        'size-3.5',
+                        hoveredBuildingId === bldg.id ? 'text-white/80' : 'text-[var(--text-muted)]',
+                      )}
+                    />
                     <span>{bldg.code}</span>
-                    <span className="font-mono-data text-[10px] text-[var(--text-muted)]">
+                    <span
+                      className={cn(
+                        'font-mono-data text-[10.5px]',
+                        hoveredBuildingId === bldg.id ? 'text-white/75' : 'text-[var(--text-muted)]',
+                      )}
+                    >
                       {bldg.stats.totalUnits > 0
                         ? `${bldg.stats.occupiedUnits}/${bldg.stats.totalUnits}`
                         : '0'}
@@ -669,8 +847,8 @@ export function MapWorkspacePage() {
                 ))}
               </div>
 
-              {/* Site Map Utility Buttons */}
-              <div className="flex items-center gap-1 border-l border-[var(--border-subtle)] pl-2">
+              {/* Site Map Utility Pill Buttons */}
+              <div className="flex items-center gap-1 border-l border-black/[0.07] pl-2">
                 <Button
                   variant="ghost"
                   size="compactIcon"
@@ -693,28 +871,28 @@ export function MapWorkspacePage() {
             </div>
           </div>
 
-          {/* Floating Bottom-Left Site Summary Card */}
-          <div className="pointer-events-auto absolute bottom-4 left-4 z-10 w-[320px] max-w-[calc(100vw-32px)] rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)]/92 p-3.5 shadow-sm backdrop-blur-md">
+          {/* Floating Bottom-Left Frosted Site Summary Card (20px edge margin) */}
+          <div className="pointer-events-auto absolute bottom-5 left-5 z-10 w-[336px] max-w-[calc(100vw-40px)] rounded-[20px] border border-black/[0.08] bg-white/88 p-4 shadow-[0_12px_36px_rgba(14,15,18,0.08)] backdrop-blur-xl">
             <div className="type-micro-label">Site Overview · Mode 1 (Kawasan Map)</div>
-            <div className="mt-1 flex items-baseline justify-between gap-2">
+            <div className="mt-1.5 flex items-baseline justify-between gap-2">
               <div className="flex items-baseline gap-2">
-                <span className="font-mono-data text-[20px] font-semibold text-[var(--text-primary)]">
+                <span className="font-mono-data text-[22px] font-bold tracking-[-0.02em] text-[var(--ink)]">
                   {primarySite ? formatPercent(primarySite.stats.occupancyRate) : '0%'}
                 </span>
-                <span className="font-mono-data text-[11px] text-[var(--text-muted)]">
+                <span className="font-mono-data text-[11.5px] text-[var(--text-muted)]">
                   {primarySite
                     ? `${primarySite.stats.occupiedUnits}/${primarySite.stats.totalUnits} units`
                     : '0/0 units'}
                 </span>
               </div>
-              <span className="font-mono-data text-[11px] text-[var(--text-secondary)]">
+              <span className="font-mono-data text-[11.5px] font-medium text-[var(--text-secondary)]">
                 {primarySite ? formatAreaSqm(primarySite.stats.totalAreaSqm) : '0.0 m²'}
               </span>
             </div>
-            <p className="mt-2 border-t border-[var(--border-subtle)] pt-2 text-[11px] text-[var(--text-secondary)]">
+            <p className="mt-2.5 border-t border-black/[0.06] pt-2.5 text-[12px] leading-relaxed text-[var(--text-secondary)]">
               Click any building footprint (e.g.{' '}
-              <span className="font-mono-data font-semibold text-[var(--text-primary)]">GKP</span>)
-              to open its interactive indoor SVG floorplan workspace.
+              <span className="font-mono-data font-semibold text-[var(--ink)]">GKP</span>) to open
+              its interactive indoor SVG floorplan workspace.
             </p>
           </div>
 
@@ -722,41 +900,41 @@ export function MapWorkspacePage() {
           {buildingTooltip && (
             <div
               data-testid="building-hover-tooltip"
-              className="pointer-events-none absolute z-30 w-64 rounded-lg border border-[var(--border-strong)] bg-[var(--bg-surface)]/95 px-3.5 py-3 shadow-md backdrop-blur-sm"
+              className="pointer-events-none absolute z-30 w-68 rounded-[20px] border border-black/[0.10] bg-white/94 p-4 shadow-[0_18px_44px_rgba(14,15,18,0.14)] backdrop-blur-xl"
               style={{
                 left: Math.min(
                   buildingTooltip.x + 16,
-                  (mapContainerRef.current?.clientWidth ?? 900) - 272,
+                  (mapContainerRef.current?.clientWidth ?? 900) - 284,
                 ),
                 top: Math.max(buildingTooltip.y - 16, 16),
               }}
             >
               <div className="flex items-center justify-between gap-2">
-                <span className="font-mono-data rounded border border-[var(--border-strong)] bg-[var(--bg-elevated)] px-1.5 py-0.5 text-[11px] font-semibold text-[var(--text-primary)]">
+                <span className="font-mono-data rounded-full border border-black/[0.10] bg-black/[0.04] px-2.5 py-0.5 text-[11px] font-semibold text-[var(--ink)]">
                   {buildingTooltip.building.code}
                 </span>
-                <span className="font-mono-data text-[11px] font-semibold text-[var(--brand-accent)]">
+                <span className="font-mono-data text-[11.5px] font-semibold text-[var(--cobalt)]">
                   {formatPercent(buildingTooltip.building.stats.occupancyRate)} Occupied
                 </span>
               </div>
-              <div className="mt-1.5 text-[13px] font-semibold text-[var(--text-primary)]">
+              <div className="mt-2 text-[14px] font-semibold text-[var(--ink)]">
                 {buildingTooltip.building.name}
               </div>
-              <div className="mt-2 grid grid-cols-2 gap-2 border-t border-[var(--border-subtle)] pt-2 font-mono-data text-[11px]">
+              <div className="mt-2.5 grid grid-cols-2 gap-2 border-t border-black/[0.06] pt-2.5 font-mono-data text-[11.5px]">
                 <div>
                   <div className="text-[10px] text-[var(--text-muted)]">TOTAL UNITS</div>
-                  <div className="font-semibold text-[var(--text-primary)]">
+                  <div className="font-semibold text-[var(--ink)]">
                     {buildingTooltip.building.stats.totalUnits} units
                   </div>
                 </div>
                 <div>
                   <div className="text-[10px] text-[var(--text-muted)]">OCCUPIED</div>
-                  <div className="font-semibold text-[var(--text-primary)]">
+                  <div className="font-semibold text-[var(--ink)]">
                     {buildingTooltip.building.stats.occupiedUnits} units
                   </div>
                 </div>
               </div>
-              <div className="mt-2 text-[11px] font-medium text-[var(--brand-accent)]">
+              <div className="mt-2.5 text-[11.5px] font-semibold text-[var(--cobalt)]">
                 Click to inspect indoor floorplan →
               </div>
             </div>
@@ -778,21 +956,43 @@ export function MapWorkspacePage() {
             assets={floorplan?.assets ?? []}
             loading={floorLoading}
             selectedAssetId={selectedAssetId}
+            cartAssetIds={cartAssetIdSet}
+            selectMode={isAdmin && selectMode}
             drawerOpen={Boolean(selectedAssetId)}
             isAdmin={isAdmin}
-            onSelectAsset={handleSelectAsset}
+            onSelectAsset={handleCanvasAssetSelect}
             onOpenImportModal={() => setImportModalOpen(true)}
           />
 
-          {/* Floating Top-Left Bar: ← Kawasan Map | Building Name | Floor Switcher | Import SVG */}
+          {/* Non-intrusive inline pill feedback when attempting to cart-select a non-AVAILABLE unit */}
+          <AnimatePresence>
+            {isAdmin && cartFeedback && (
+              <motion.div
+                key="cart-inline-feedback"
+                role="status"
+                aria-live="polite"
+                data-testid="cart-inline-feedback"
+                initial={{ opacity: 0, y: -8, scale: 0.97 }}
+                animate={{ opacity: 1, y: 0, scale: 1 }}
+                exit={{ opacity: 0, y: -8, scale: 0.97 }}
+                transition={{ duration: 0.18, ease: ARCHITECTURAL_EASE }}
+                className="pointer-events-none absolute left-1/2 top-[76px] z-30 flex -translate-x-1/2 items-center gap-2 whitespace-nowrap rounded-full border border-[#FDE68A] bg-[#FFFBEB]/95 px-4 py-2 text-[12.5px] font-medium text-[#B45309] shadow-[0_10px_28px_rgba(14,15,18,0.10)] backdrop-blur-md"
+              >
+                <AlertCircle className="size-3.5 shrink-0 text-[#D97706]" />
+                <span>{cartFeedback}</span>
+              </motion.div>
+            )}
+          </AnimatePresence>
+
+          {/* Floating Top-Left Frosted Pill Bar (20px edge margin) */}
           <div
             className={cn(
-              'pointer-events-none absolute left-4 top-4 z-10 flex flex-wrap items-center justify-between gap-2 transition-[right] duration-200',
-              selectedAssetId ? 'right-[436px]' : 'right-4',
+              'pointer-events-none absolute left-5 top-5 z-10 flex flex-wrap items-center justify-between gap-2 transition-[right] duration-200',
+              selectedAssetId ? 'right-[488px]' : 'right-5',
             )}
           >
-            <div className="pointer-events-auto flex flex-wrap items-center gap-2 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)]/92 px-2.5 py-1.5 shadow-sm backdrop-blur-md">
-              {/* Back to Kawasan Map */}
+            <div className="pointer-events-auto flex flex-wrap items-center gap-2 rounded-[26px] border border-black/[0.08] bg-white/88 px-3 py-2 shadow-[0_10px_32px_rgba(14,15,18,0.08)] backdrop-blur-xl">
+              {/* Back to Kawasan Map Pill */}
               <Button
                 variant="outline"
                 size="compact"
@@ -804,24 +1004,33 @@ export function MapWorkspacePage() {
               </Button>
 
               {/* Building Name */}
-              <div className="flex items-center gap-2 border-l border-r border-[var(--border-subtle)] px-2.5">
-                <div className="flex size-7 items-center justify-center rounded-md border border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[var(--text-primary)]">
-                  <Building2 className="size-3.5" />
+              <div
+                className={cn(
+                  'flex items-center gap-2 border-l border-r border-black/[0.07] px-3',
+                  selectedAssetId ? 'hidden 2xl:flex' : 'flex',
+                )}
+              >
+                <div className="flex size-8 shrink-0 items-center justify-center rounded-full bg-black/[0.04] text-[var(--ink)]">
+                  <Building2 className="size-4" />
                 </div>
-                <div className="leading-tight">
-                  <div className="text-[12px] font-semibold text-[var(--text-primary)]">
+                <div className="min-w-0 leading-tight">
+                  <div className="max-w-[200px] truncate text-[13px] font-semibold text-[var(--ink)]">
                     {activeBuilding ? `${activeBuilding.code} · ${activeBuilding.name}` : 'Building'}
                   </div>
-                  <div className="font-mono-data text-[10px] text-[var(--text-muted)]">
+                  <div className="font-mono-data text-[10.5px] text-[var(--text-muted)]">
                     {activeBuilding
-                      ? `${formatPercent(activeBuilding.stats.occupancyRate)} Occupancy · ${activeBuilding.stats.totalUnits} Units`
+                      ? `${formatPercent(activeBuilding.stats.occupancyRate)} · ${activeBuilding.stats.totalUnits} Units`
                       : 'Loading...'}
                   </div>
                 </div>
               </div>
 
-              {/* Floor Switcher (L1, L2, L3, L11) with Framer Motion layoutId */}
-              <div className="flex items-center gap-1" role="tablist" aria-label="Floor switcher">
+              {/* Floor Switcher Pills (L1, L2, L3, L11) with Framer Motion layoutId */}
+              <div
+                className="flex items-center gap-1 rounded-full bg-black/[0.03] p-1"
+                role="tablist"
+                aria-label="Floor switcher"
+              >
                 {floors.map((floor) => {
                   const isActive = activeFloor?.id === floor.id;
                   const shortLabel = formatShortFloorLabel(floor);
@@ -832,29 +1041,29 @@ export function MapWorkspacePage() {
                       role="tab"
                       aria-selected={isActive}
                       onClick={() => handleSelectFloor(floor.id)}
-                      className="relative flex h-8 items-center gap-1.5 rounded-md px-2.5 text-[12px] font-medium transition-colors cursor-pointer"
+                      className="relative flex h-8 items-center gap-1.5 rounded-full px-3 text-[12px] font-medium transition-colors cursor-pointer"
                     >
                       {isActive && (
                         <motion.span
                           layoutId="active-floor-pill"
                           transition={ARCHITECTURAL_TRANSITION}
-                          className="absolute inset-0 rounded-md border border-[var(--brand-primary)] bg-[var(--brand-primary)]"
+                          className="absolute inset-0 rounded-full bg-[var(--ink)] shadow-sm"
                         />
                       )}
                       <span
                         className={cn(
                           'relative z-10 flex items-center gap-1.5',
                           isActive
-                            ? 'text-[var(--bg-surface)]'
-                            : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]',
+                            ? 'text-white'
+                            : 'text-[var(--text-secondary)] hover:text-[var(--ink)]',
                         )}
                       >
                         <Layers className="size-3" />
                         <span>{shortLabel}</span>
                         <span
                           className={cn(
-                            'font-mono-data text-[10px]',
-                            isActive ? 'text-[var(--bg-surface)]/80' : 'text-[var(--text-muted)]',
+                            'font-mono-data text-[10.5px]',
+                            isActive ? 'text-white/80' : 'text-[var(--text-muted)]',
                           )}
                         >
                           {floor.stats.occupiedUnits}/{floor.stats.totalUnits}
@@ -866,7 +1075,7 @@ export function MapWorkspacePage() {
               </div>
 
               {/* Utility Actions */}
-              <div className="flex items-center gap-1 border-l border-[var(--border-subtle)] pl-2">
+              <div className="flex items-center gap-1.5 border-l border-black/[0.07] pl-2">
                 <Button
                   variant="ghost"
                   size="compactIcon"
@@ -877,12 +1086,43 @@ export function MapWorkspacePage() {
                   <RefreshCw className={`size-3.5 ${floorLoading || treeLoading ? 'animate-spin' : ''}`} />
                 </Button>
 
+                {isAdmin && (
+                  <button
+                    type="button"
+                    data-testid="select-units-toggle"
+                    aria-pressed={selectMode}
+                    onClick={() => {
+                      setSelectMode((prev) => {
+                        const next = !prev;
+                        if (next && selectedAssetId) {
+                          setSelectedAssetId(null);
+                          const params = new URLSearchParams(searchParams);
+                          params.delete('assetId');
+                          setSearchParams(params, { replace: true });
+                        }
+                        if (!next) {
+                          setCartFeedback(null);
+                        }
+                        return next;
+                      });
+                    }}
+                    className={cn(
+                      'inline-flex h-8 items-center gap-1.5 whitespace-nowrap rounded-full border px-3.5 text-[12.5px] font-medium transition-all duration-150 cursor-pointer active:scale-[0.985]',
+                      selectMode
+                        ? 'border-[#0E0F12] bg-[#0E0F12] text-white shadow-[0_2px_10px_rgba(14,15,18,0.16)]'
+                        : 'border-black/[0.12] bg-white/90 text-[var(--ink)] shadow-[0_1px_2px_rgba(14,15,18,0.03)] hover:border-black/[0.22] hover:bg-white',
+                    )}
+                  >
+                    <CheckSquare className="size-3.5" />
+                    <span>Select Units</span>
+                  </button>
+                )}
+
                 {isAdmin && activeFloor && (
                   <Button
                     variant="outline"
                     size="compact"
                     onClick={() => setImportModalOpen(true)}
-                    className="ml-0.5"
                     data-testid="import-svg-btn"
                   >
                     <Upload className="size-3.5" />
@@ -893,11 +1133,11 @@ export function MapWorkspacePage() {
             </div>
           </div>
 
-          {/* Floating Bottom-Left Floor Occupancy Micro-Bar & Legend */}
+          {/* Floating Bottom-Left Frosted Floor Occupancy & Status Legend (20px edge margin) */}
           <div
             className={cn(
-              'pointer-events-auto absolute bottom-4 left-4 z-10 max-w-[calc(100vw-32px)] rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)]/92 p-3 shadow-sm backdrop-blur-md transition-[width] duration-200',
-              selectedAssetId ? 'w-[272px] xl:w-[310px]' : 'w-[320px]',
+              'pointer-events-auto absolute bottom-5 left-5 z-10 max-w-[calc(100vw-40px)] rounded-[20px] border border-black/[0.08] bg-white/88 p-4 shadow-[0_12px_36px_rgba(14,15,18,0.08)] backdrop-blur-xl transition-[width] duration-200',
+              selectedAssetId ? 'w-[300px] xl:w-[336px]' : 'w-[344px]',
             )}
           >
             <div className="flex items-baseline justify-between gap-2">
@@ -905,27 +1145,27 @@ export function MapWorkspacePage() {
                 <div className="type-micro-label">
                   {activeFloor ? `${activeFloor.code} · ${activeFloor.name}` : 'Floor Occupancy'}
                 </div>
-                <div className="mt-0.5 flex items-baseline gap-2">
-                  <span className="font-mono-data text-[18px] font-semibold text-[var(--text-primary)]">
+                <div className="mt-1 flex items-baseline gap-2">
+                  <span className="font-mono-data text-[20px] font-bold tracking-[-0.02em] text-[var(--ink)]">
                     {floorStats ? formatPercent(floorStats.occupancyRate) : '0%'}
                   </span>
-                  <span className="font-mono-data text-[11px] text-[var(--text-muted)]">
+                  <span className="font-mono-data text-[11.5px] text-[var(--text-muted)]">
                     {floorStats
                       ? `${floorStats.occupiedUnits}/${floorStats.totalUnits} units`
                       : '0/0 units'}
                   </span>
                 </div>
               </div>
-              <div className="text-right font-mono-data text-[11px] text-[var(--text-secondary)]">
+              <div className="text-right font-mono-data text-[11.5px] font-medium text-[var(--text-secondary)]">
                 {floorStats ? formatAreaSqm(floorStats.occupiedAreaSqm) : '0.0 m²'}
-                <div className="text-[10px] text-[var(--text-muted)]">
+                <div className="text-[10px] font-normal text-[var(--text-muted)]">
                   of {floorStats ? formatAreaSqm(floorStats.totalAreaSqm) : '0.0 m²'}
                 </div>
               </div>
             </div>
 
-            {/* Segmented Micro-Bar synced to STATUS_TOKENS */}
-            <div className="mt-2.5 flex h-2 w-full overflow-hidden rounded-full bg-[var(--bg-elevated)]">
+            {/* Segmented Pill Bar synced to STATUS_TOKENS */}
+            <div className="mt-3 flex h-2 w-full overflow-hidden rounded-full bg-black/[0.06]">
               {totalFloorAssets > 0 &&
                 LEGEND_STATUSES.map((st) => {
                   const count = statusCounts[st];
@@ -944,22 +1184,21 @@ export function MapWorkspacePage() {
                 })}
             </div>
 
-            {/* Compact Status Legend Grid */}
-            <div className="mt-2.5 flex flex-wrap gap-x-3 gap-y-1.5 border-t border-[var(--border-subtle)] pt-2">
+            {/* Compact Status Pill Legend */}
+            <div className="mt-3 flex flex-wrap gap-x-3 gap-y-1.5 border-t border-black/[0.06] pt-2.5">
               {LEGEND_STATUSES.map((st) => {
                 const token = STATUS_TOKENS[st];
                 const count = statusCounts[st];
                 return (
-                  <div key={st} className="flex items-center gap-1.5 text-[11px]">
+                  <div key={st} className="flex items-center gap-1.5 text-[11.5px]">
                     <span
-                      className="inline-block size-2 rounded-[2px] border"
+                      className="inline-block size-2.5 rounded-full"
                       style={{
                         backgroundColor: token.map.fill,
-                        borderColor: token.map.stroke,
                       }}
                     />
                     <span className="text-[var(--text-secondary)]">{token.label}</span>
-                    <span className="font-mono-data font-medium text-[var(--text-primary)]">
+                    <span className="font-mono-data font-semibold text-[var(--ink)]">
                       {count}
                     </span>
                   </div>
@@ -968,7 +1207,7 @@ export function MapWorkspacePage() {
             </div>
           </div>
 
-          {/* 420px Right Slide-Over Inspector Drawer */}
+          {/* 460px Floating Right Inspector Drawer */}
           <AnimatePresence>
             {selectedAssetId && (
               <AssetInspectorDrawer
@@ -985,7 +1224,7 @@ export function MapWorkspacePage() {
             )}
           </AnimatePresence>
 
-          {/* Simplified Admin SVG Import Modal (Zero Lat/Lng Inputs) */}
+          {/* Simplified Admin SVG Import Modal */}
           {importModalOpen && activeFloor && activeBuilding && (
             <ImportSvgModal
               floorId={activeFloor.id}
@@ -1000,6 +1239,142 @@ export function MapWorkspacePage() {
           )}
         </>
       )}
+
+      {/* =====================================================================
+          ADMIN FLOATING SPATIAL CART BAR (PERSISTENT ACROSS FLOORS & MODES)
+          ===================================================================== */}
+      <AnimatePresence>
+        {isAdmin && selectedCartUnits.length > 0 && (
+          <div
+            className={cn(
+              'pointer-events-none absolute z-30 flex justify-center',
+              mode === 'floorplan' && selectedAssetId
+                ? 'bottom-[196px] left-5 right-5 min-[1024px]:right-[488px]'
+                : 'bottom-[196px] left-4 right-4 min-[1340px]:bottom-5 min-[1340px]:left-[380px] min-[1340px]:right-[204px] 2xl:left-[380px] 2xl:right-[380px]',
+            )}
+          >
+            <motion.div
+              ref={cartBarRef}
+              key="spatial-cart-bar"
+              data-testid="spatial-cart-bar"
+              initial={{ opacity: 0, y: 28, scale: 0.97 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              exit={{ opacity: 0, y: 24, scale: 0.97 }}
+              transition={{ duration: 0.22, ease: ARCHITECTURAL_EASE }}
+              className="pointer-events-auto relative flex max-w-full flex-wrap items-center gap-2 rounded-full border border-white/12 bg-[#0E0F12] px-2.5 py-2 text-white shadow-xl backdrop-blur-md sm:flex-nowrap"
+            >
+              {/* Selected Count Pill + Clickable Unit Popover */}
+              <div className="relative">
+                <button
+                  type="button"
+                  data-testid="spatial-cart-count-btn"
+                  aria-expanded={cartPopoverOpen}
+                  onClick={() => setCartPopoverOpen((v) => !v)}
+                  className="inline-flex h-8 items-center gap-1.5 whitespace-nowrap rounded-full bg-white/14 px-3 text-[12.5px] font-semibold text-white transition-colors hover:bg-white/22 cursor-pointer"
+                >
+                  <span className="font-mono-data tabular-nums">
+                    {selectedCartUnits.length}{' '}
+                    {selectedCartUnits.length === 1 ? 'Unit' : 'Units'} Selected
+                  </span>
+                  <ChevronUp
+                    className={cn(
+                      'size-3.5 text-white/80 transition-transform duration-150',
+                      cartPopoverOpen && 'rotate-180',
+                    )}
+                  />
+                </button>
+
+                <AnimatePresence>
+                  {cartPopoverOpen && (
+                    <motion.div
+                      key="spatial-cart-popover"
+                      data-testid="spatial-cart-popover"
+                      initial={{ opacity: 0, y: 8, scale: 0.97 }}
+                      animate={{ opacity: 1, y: 0, scale: 1 }}
+                      exit={{ opacity: 0, y: 8, scale: 0.97 }}
+                      transition={{ duration: 0.18, ease: ARCHITECTURAL_EASE }}
+                      className="absolute bottom-[calc(100%+12px)] left-0 z-40 w-76 overflow-hidden rounded-[20px] border border-black/[0.10] bg-white/96 p-3 text-[var(--ink)] shadow-[0_20px_50px_rgba(14,15,18,0.24)] backdrop-blur-xl"
+                    >
+                      <div className="flex items-center justify-between border-b border-black/[0.06] px-1.5 pb-2">
+                        <span className="type-micro-label">
+                          Selected Units ({selectedCartUnits.length})
+                        </span>
+                        <span className="font-mono-data tabular-nums text-[11px] font-semibold text-[var(--ink)]">
+                          {formatAreaSqm(totalCartAreaSqm)}
+                        </span>
+                      </div>
+                      <div className="mt-1.5 max-h-52 divide-y divide-black/[0.05] overflow-y-auto">
+                        {selectedCartUnits.map((unit) => (
+                          <div
+                            key={unit.id}
+                            className="flex items-center justify-between gap-2 px-1.5 py-2"
+                          >
+                            <div className="min-w-0">
+                              <div className="flex items-center gap-1.5">
+                                <span className="font-mono-data text-[12.5px] font-semibold text-[var(--ink)]">
+                                  {unit.code}
+                                </span>
+                                {unit.floorCode && (
+                                  <span className="font-mono-data rounded-full bg-black/[0.05] px-2 py-0.25 text-[10px] text-[var(--text-secondary)]">
+                                    {unit.floorCode}
+                                  </span>
+                                )}
+                              </div>
+                              <div className="font-mono-data tabular-nums mt-0.5 text-[11px] text-[var(--text-muted)]">
+                                {formatAreaSqm(unit.areaSqm)} · {formatIdr(unit.basePriceIdr)}/mo
+                              </div>
+                            </div>
+                            <button
+                              type="button"
+                              aria-label={`Remove ${unit.code}`}
+                              data-testid={`remove-cart-unit-${unit.code}`}
+                              onClick={() => handleRemoveCartUnit(unit.id)}
+                              className="flex size-6 shrink-0 items-center justify-center rounded-full text-[15px] leading-none text-[var(--text-muted)] transition-colors hover:bg-black/[0.07] hover:text-[var(--ink)] cursor-pointer"
+                            >
+                              ×
+                            </button>
+                          </div>
+                        ))}
+                      </div>
+                    </motion.div>
+                  )}
+                </AnimatePresence>
+              </div>
+
+              {/* Live Summed Area (m²) & Estimated Monthly Base Rate (IDR) */}
+              <div className="flex items-center gap-2 border-l border-r border-white/14 px-3 font-mono-data text-[12px] tabular-nums whitespace-nowrap">
+                <span data-testid="spatial-cart-total-area" className="font-semibold text-white">
+                  {formatAreaSqm(totalCartAreaSqm)}
+                </span>
+                <span className="text-white/35">·</span>
+                <span data-testid="spatial-cart-total-rate" className="font-medium text-white/90">
+                  {formatIdr(totalCartBaseRateIdr)}/mo
+                </span>
+              </div>
+
+              {/* Clear & High-Contrast White CTA */}
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  data-testid="spatial-cart-clear-btn"
+                  onClick={handleClearCart}
+                  className="h-8 rounded-full px-3 text-[12px] font-medium text-white/75 transition-colors hover:bg-white/12 hover:text-white cursor-pointer whitespace-nowrap"
+                >
+                  Clear
+                </button>
+                <button
+                  type="button"
+                  data-testid="spatial-cart-create-contract-btn"
+                  onClick={handleCreateContractFromCart}
+                  className="inline-flex h-8 items-center gap-1.5 rounded-full bg-white px-4 text-[12.5px] font-semibold text-[#0E0F12] shadow-sm transition-all hover:bg-white/92 active:scale-[0.985] cursor-pointer whitespace-nowrap"
+                >
+                  Create Contract →
+                </button>
+              </div>
+            </motion.div>
+          </div>
+        )}
+      </AnimatePresence>
     </div>
   );
 }

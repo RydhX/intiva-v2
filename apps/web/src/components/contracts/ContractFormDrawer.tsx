@@ -11,7 +11,8 @@ import {
 } from '@intiva/shared';
 import { motion } from 'framer-motion';
 import { AlertCircle, Calendar, Check, Search, X } from 'lucide-react';
-import { type FormEvent, useEffect, useMemo, useState } from 'react';
+import { type FormEvent, useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Select } from '@/components/ui/select';
@@ -22,6 +23,7 @@ import { ARCHITECTURAL_TRANSITION } from '@/lib/utils';
 interface ContractFormDrawerProps {
   mode: 'create' | 'edit';
   contract?: ContractDetailResponse | null;
+  initialAssetIds?: string[];
   onClose: () => void;
   onSaved: () => void;
 }
@@ -42,6 +44,7 @@ function generateDefaultContractNumber(): string {
 export function ContractFormDrawer({
   mode,
   contract,
+  initialAssetIds,
   onClose,
   onSaved,
 }: ContractFormDrawerProps) {
@@ -49,6 +52,8 @@ export function ContractFormDrawer({
   const [availableRooms, setAvailableRooms] = useState<AssetListItem[]>([]);
   const [loadingRefs, setLoadingRefs] = useState(true);
   const [roomSearch, setRoomSearch] = useState('');
+  const didApplyInitialAssetsRef = useRef(false);
+  const initialAssetSet = useMemo(() => new Set(initialAssetIds ?? []), [initialAssetIds]);
 
   const [contractNumber, setContractNumber] = useState(
     contract?.contractNumber ?? generateDefaultContractNumber(),
@@ -97,6 +102,26 @@ export function ContractFormDrawer({
         if (!contract && tenantsRes.items[0] && !tenantId) {
           setTenantId(tenantsRes.items[0].id);
         }
+        if (
+          mode === 'create' &&
+          !contract &&
+          !didApplyInitialAssetsRef.current &&
+          initialAssetIds &&
+          initialAssetIds.length > 0
+        ) {
+          didApplyInitialAssetsRef.current = true;
+          const byId = new Map(assetsRes.items.map((a) => [a.id, a]));
+          const preselected: Record<string, number> = {};
+          for (const id of initialAssetIds) {
+            const matched = byId.get(id);
+            if (matched) {
+              preselected[matched.id] = Math.max(0, Math.round(matched.basePriceIdr * 12));
+            }
+          }
+          if (Object.keys(preselected).length > 0) {
+            setSelectedMap(preselected);
+          }
+        }
       } catch (err) {
         if (active) {
           setError(
@@ -140,7 +165,12 @@ export function ContractFormDrawer({
         }
       }
     }
-    const all = Array.from(byId.values()).sort((a, b) => a.code.localeCompare(b.code));
+    const all = Array.from(byId.values()).sort((a, b) => {
+      const aInitial = initialAssetSet.has(a.id) ? 1 : 0;
+      const bInitial = initialAssetSet.has(b.id) ? 1 : 0;
+      if (aInitial !== bInitial) return bInitial - aInitial;
+      return a.code.localeCompare(b.code);
+    });
     const q = roomSearch.trim().toLowerCase();
     if (!q) return all;
     return all.filter(
@@ -149,7 +179,7 @@ export function ContractFormDrawer({
         r.name.toLowerCase().includes(q) ||
         r.locationLabel.toLowerCase().includes(q),
     );
-  }, [availableRooms, contract, roomSearch]);
+  }, [availableRooms, contract, initialAssetSet, roomSearch]);
 
   const selectedIds = Object.keys(selectedMap);
   const sumOfSelectedPrices = useMemo(
@@ -273,35 +303,36 @@ export function ContractFormDrawer({
     }
   };
 
-  return (
-    <div className="fixed inset-0 z-50 flex justify-end">
+  return createPortal(
+    <div className="fixed inset-0 z-50 flex justify-end p-3">
       <div
-        className="fixed inset-0 bg-[var(--brand-primary)]/25 backdrop-blur-[1px]"
+        className="fixed inset-0 bg-[#0E0F12]/28 backdrop-blur-[3px]"
         onClick={onClose}
       />
       <motion.aside
-        initial={{ x: '100%' }}
+        data-testid="contract-form-drawer"
+        initial={{ x: '104%' }}
         animate={{ x: 0 }}
-        exit={{ x: '100%' }}
+        exit={{ x: '104%' }}
         transition={ARCHITECTURAL_TRANSITION}
-        className="relative z-10 flex h-full w-full max-w-[600px] flex-col border-l border-[var(--border-subtle)] bg-[var(--bg-surface)] shadow-md"
+        className="relative z-10 flex h-full w-full max-w-[600px] flex-col overflow-hidden rounded-[20px] border border-black/[0.08] bg-white/95 shadow-[0_24px_70px_rgba(14,15,18,0.20)] backdrop-blur-2xl"
       >
-        <div className="flex h-14 shrink-0 items-center justify-between border-b border-[var(--border-subtle)] px-5">
+        <div className="flex shrink-0 items-center justify-between border-b border-black/[0.06] p-6">
           <div>
             <h2 className="type-section-header">
               {mode === 'create' ? 'Create Draft Lease Contract' : `Edit Draft · ${contract?.contractNumber}`}
             </h2>
-            <p className="text-[11px] text-[var(--text-muted)]">
+            <p className="mt-0.5 text-[12px] text-[var(--text-muted)]">
               Draft contracts reserve zero locks until activated via transactional row lock.
             </p>
           </div>
-          <Button variant="ghost" size="compactIcon" onClick={onClose} aria-label="Close drawer">
+          <Button variant="outline" size="compactIcon" onClick={onClose} aria-label="Close drawer">
             <X className="size-4" />
           </Button>
         </div>
 
         <form onSubmit={(e) => void handleSubmit(e)} className="flex flex-1 flex-col overflow-hidden">
-          <div className="flex-1 space-y-5 overflow-y-auto p-5">
+          <div className="flex-1 space-y-6 overflow-y-auto p-6">
             {error && (
               <div className="flex items-start gap-2 rounded-md border border-[var(--brand-danger-border)] bg-[var(--brand-danger-surface)] p-3 text-[12px] text-[var(--brand-danger-text)]">
                 <AlertCircle className="mt-0.5 size-4 shrink-0" />
@@ -383,7 +414,7 @@ export function ContractFormDrawer({
                     Showing only AVAILABLE spaces ({selectableRooms.length} available)
                   </p>
                 </div>
-                <Badge variant="accent" className="font-mono-data">
+                <Badge variant="accent" className="font-mono-data" data-testid="selected-rooms-badge">
                   {selectedIds.length} selected
                 </Badge>
               </div>
@@ -633,16 +664,16 @@ export function ContractFormDrawer({
                 value={notes}
                 onChange={(e) => setNotes(e.target.value)}
                 placeholder="Handover conditions, fit-out grace period, or special provisions..."
-                className="w-full rounded-md border border-[var(--border-strong)] bg-[var(--bg-surface)] px-3 py-2 text-[13px] text-[var(--text-primary)] placeholder:text-[var(--text-muted)]"
+                className="w-full rounded-[16px] border border-black/[0.12] bg-white px-4 py-3 text-[14px] text-[var(--ink)] placeholder:text-[var(--text-muted)]"
               />
             </div>
           </div>
 
-          <div className="flex shrink-0 items-center justify-end gap-2 border-t border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-5 py-3">
-            <Button type="button" variant="outline" size="compact" onClick={onClose}>
+          <div className="flex shrink-0 items-center justify-end gap-2.5 border-t border-black/[0.06] bg-white/90 px-6 py-4">
+            <Button type="button" variant="outline" onClick={onClose}>
               Cancel
             </Button>
-            <Button type="submit" size="compact" disabled={submitting}>
+            <Button type="submit" disabled={submitting}>
               {submitting
                 ? 'Saving...'
                 : mode === 'create'
@@ -652,6 +683,7 @@ export function ContractFormDrawer({
           </div>
         </form>
       </motion.aside>
-    </div>
+    </div>,
+    document.body,
   );
 }
