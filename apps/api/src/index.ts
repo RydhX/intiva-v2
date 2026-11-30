@@ -1,6 +1,9 @@
 import 'dotenv/config';
 import { serve } from '@hono/node-server';
 import { createApp } from './app.js';
+import { validateEncryptionConfig } from './lib/crypto.js';
+
+validateEncryptionConfig();
 
 const port = Number(process.env.PORT ?? 4000);
 const hostname = process.env.HOST ?? '0.0.0.0';

@@ -575,6 +575,188 @@ export const createContractSchema = contractBaseSchema.superRefine((data, ctx) =
 export type CreateTenantInput = z.infer<typeof createTenantSchema>;
 export type CreateContractInput = z.infer<typeof createContractSchema>;
 
+export const updateTenantSchema = createTenantSchema.partial();
+export type UpdateTenantInput = z.infer<typeof updateTenantSchema>;
+
+export const tenantListQuerySchema = z.object({
+  search: z.string().trim().max(120).optional(),
+  legalEntityType: legalEntityTypeSchema.optional(),
+  page: z.coerce.number().int().min(1).default(1),
+  pageSize: z.coerce.number().int().min(1).max(200).default(50),
+});
+export type TenantListQuery = z.infer<typeof tenantListQuerySchema>;
+
+export interface TenantListItem {
+  id: string;
+  name: string;
+  legalEntityType: string | null;
+  picName: string;
+  picEmail: string;
+  picPhone: string;
+  npwp: string | null;
+  address: string | null;
+  activeContractCount: number;
+  totalContractCount: number;
+  leasedAssetCount: number;
+  totalLeasedAreaSqm: number;
+  totalActiveContractValueIdr: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface TenantLeasedAssetItem {
+  assetId: string;
+  code: string;
+  name: string;
+  category: 'SPACE' | 'FACILITY' | 'EQUIPMENT';
+  subType: string | null;
+  status: 'AVAILABLE' | 'OCCUPIED' | 'MAINTENANCE' | 'RETIRED';
+  areaSqm: number | null;
+  locationCode: string;
+  locationName: string;
+  buildingCode: string | null;
+  buildingName: string | null;
+  contractId: string;
+  contractNumber: string;
+  contractEndDate: string;
+  agreedPriceIdr: number;
+}
+
+export interface TenantContractSummary {
+  id: string;
+  contractNumber: string;
+  startDate: string;
+  endDate: string;
+  daysUntilExpiry: number;
+  isExpiringSoon: boolean;
+  totalValueIdr: number;
+  scheme: 'LUNAS' | 'TERMIN' | 'DP';
+  installmentCount: number;
+  dpPercentage: number;
+  status: 'DRAFT' | 'ACTIVE' | 'COMPLETED' | 'TERMINATED';
+  assetCount: number;
+  totalAreaSqm: number;
+  assetCodes: string[];
+}
+
+export interface TenantDetailResponse extends TenantListItem {
+  contracts: TenantContractSummary[];
+  leasedAssets: TenantLeasedAssetItem[];
+}
+
+export const updateContractSchema = z.object({
+  contractNumber: z.string().trim().min(3).max(64).optional(),
+  tenantId: uuidSchema.optional(),
+  startDate: isoDateSchema.optional(),
+  endDate: isoDateSchema.optional(),
+  totalValueIdr: nonNegativeIdrSchema.optional(),
+  scheme: paymentSchemeSchema.optional(),
+  installmentCount: z.coerce.number().int().min(1).max(24).optional(),
+  dpPercentage: z.coerce.number().min(0).max(100).optional(),
+  utilitiesIncluded: z.boolean().optional(),
+  notes: z.string().trim().max(2000).nullable().optional(),
+  assets: z
+    .array(contractAssetAllocationSchema)
+    .min(1, 'At least one asset must be allocated')
+    .optional(),
+});
+export type UpdateContractInput = z.infer<typeof updateContractSchema>;
+
+export const CONTRACT_FILTER_STATUSES = [
+  'DRAFT',
+  'ACTIVE',
+  'EXPIRING_SOON',
+  'COMPLETED',
+  'TERMINATED',
+] as const;
+export type ContractFilterStatus = (typeof CONTRACT_FILTER_STATUSES)[number];
+
+export const contractListQuerySchema = z.object({
+  status: z.enum(CONTRACT_FILTER_STATUSES).optional(),
+  tenantId: uuidSchema.optional(),
+  search: z.string().trim().max(120).optional(),
+  page: z.coerce.number().int().min(1).default(1),
+  pageSize: z.coerce.number().int().min(1).max(200).default(50),
+});
+export type ContractListQuery = z.infer<typeof contractListQuerySchema>;
+
+export const terminateContractSchema = z.object({
+  reason: z.string().trim().max(1000).optional(),
+  complete: z.boolean().default(false),
+});
+export type TerminateContractInput = z.infer<typeof terminateContractSchema>;
+
+export interface ContractAssetItem {
+  assetId: string;
+  code: string;
+  name: string;
+  category: 'SPACE' | 'FACILITY' | 'EQUIPMENT';
+  subType: string | null;
+  status: 'AVAILABLE' | 'OCCUPIED' | 'MAINTENANCE' | 'RETIRED';
+  areaSqm: number | null;
+  locationId: string;
+  locationCode: string;
+  locationName: string;
+  buildingCode: string | null;
+  buildingName: string | null;
+  agreedPriceIdr: number;
+  isActiveAllocation: boolean;
+}
+
+export interface ContractInvoiceSummary {
+  id: string;
+  invoiceNumber: string;
+  installmentNo: number;
+  issueDate: string;
+  dueDate: string;
+  totalIdr: number;
+  paidIdr: number;
+  remainingIdr: number;
+  status: 'DRAFT' | 'ISSUED' | 'PARTIAL' | 'PAID' | 'OVERDUE' | 'VOID';
+  effectiveStatus: 'DRAFT' | 'ISSUED' | 'PARTIAL' | 'PAID' | 'OVERDUE' | 'VOID';
+}
+
+export interface ContractListItem {
+  id: string;
+  contractNumber: string;
+  tenantId: string;
+  tenantName: string;
+  legalEntityType: string | null;
+  startDate: string;
+  endDate: string;
+  daysUntilExpiry: number;
+  isExpiringSoon: boolean;
+  totalValueIdr: number;
+  scheme: 'LUNAS' | 'TERMIN' | 'DP';
+  installmentCount: number;
+  dpPercentage: number;
+  utilitiesIncluded: boolean;
+  status: 'DRAFT' | 'ACTIVE' | 'COMPLETED' | 'TERMINATED';
+  notes: string | null;
+  assetCount: number;
+  totalAreaSqm: number;
+  assetCodes: string[];
+  invoicedTotalIdr: number;
+  paidTotalIdr: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface ContractDetailResponse extends ContractListItem {
+  tenant: {
+    id: string;
+    name: string;
+    legalEntityType: string | null;
+    picName: string;
+    picEmail: string;
+    picPhone: string;
+    npwp: string | null;
+    address: string | null;
+  };
+  assets: ContractAssetItem[];
+  invoices: ContractInvoiceSummary[];
+}
+
 // ==========================================
 // 6. Billing: Invoices & Payments
 // ==========================================
@@ -609,31 +791,522 @@ export const recordPaymentSchema = z.object({
   notes: z.string().trim().max(1000).nullable().optional(),
 });
 
+export const recordPaymentBodySchema = recordPaymentSchema.omit({ invoiceId: true });
+
+export const invoiceListQuerySchema = z.object({
+  status: invoiceStatusSchema.optional(),
+  contractId: uuidSchema.optional(),
+  tenantId: uuidSchema.optional(),
+  search: z.string().trim().max(120).optional(),
+  page: z.coerce.number().int().min(1).default(1),
+  pageSize: z.coerce.number().int().min(1).max(200).default(50),
+});
+
 export type CreateInvoiceInput = z.infer<typeof createInvoiceSchema>;
 export type RecordPaymentInput = z.infer<typeof recordPaymentSchema>;
+export type RecordPaymentBody = z.infer<typeof recordPaymentBodySchema>;
+export type InvoiceListQuery = z.infer<typeof invoiceListQuerySchema>;
+
+export interface InvoiceItemDto {
+  id: string;
+  invoiceId: string;
+  description: string;
+  quantity: number;
+  unitPriceIdr: number;
+  amountIdr: number;
+}
+
+export interface PaymentDto {
+  id: string;
+  invoiceId: string;
+  amountIdr: number;
+  paymentDate: string;
+  paymentMethod: string;
+  referenceNo: string | null;
+  receiptUrl: string | null;
+  recordedBy: string | null;
+  recordedByName: string | null;
+  notes: string | null;
+  createdAt: string;
+}
+
+export interface InvoiceListItem {
+  id: string;
+  invoiceNumber: string;
+  contractId: string;
+  contractNumber: string;
+  tenantId: string;
+  tenantName: string;
+  installmentNo: number;
+  issueDate: string;
+  dueDate: string;
+  subtotalIdr: number;
+  taxIdr: number;
+  totalIdr: number;
+  paidIdr: number;
+  remainingIdr: number;
+  status: 'DRAFT' | 'ISSUED' | 'PARTIAL' | 'PAID' | 'OVERDUE' | 'VOID';
+  effectiveStatus: 'DRAFT' | 'ISSUED' | 'PARTIAL' | 'PAID' | 'OVERDUE' | 'VOID';
+  isOverdue: boolean;
+  daysOverdue: number;
+  itemCount: number;
+  paymentCount: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface InvoiceDetailResponse extends InvoiceListItem {
+  tenant: {
+    id: string;
+    name: string;
+    legalEntityType: string | null;
+    picName: string;
+    picEmail: string;
+    picPhone: string;
+    npwp: string | null;
+    address: string | null;
+  };
+  contract: {
+    id: string;
+    contractNumber: string;
+    startDate: string;
+    endDate: string;
+    scheme: 'LUNAS' | 'TERMIN' | 'DP';
+    status: 'DRAFT' | 'ACTIVE' | 'COMPLETED' | 'TERMINATED';
+  };
+  items: InvoiceItemDto[];
+  payments: PaymentDto[];
+}
+
+// ==========================================
+// 6b. Executive Dashboard Overview DTO
+// ==========================================
+export interface DashboardFloorBreakdown {
+  floorId: string;
+  floorCode: string;
+  floorName: string;
+  levelOrder: number;
+  buildingId: string;
+  buildingCode: string;
+  buildingName: string;
+  totalSpaces: number;
+  occupiedSpaces: number;
+  availableSpaces: number;
+  expiringSoonSpaces: number;
+  maintenanceSpaces: number;
+  occupancyRate: number;
+  totalAreaSqm: number;
+  occupiedAreaSqm: number;
+  availableAreaSqm: number;
+}
+
+export interface DashboardBuildingBreakdown {
+  buildingId: string;
+  buildingCode: string;
+  buildingName: string;
+  totalSpaces: number;
+  occupiedSpaces: number;
+  availableSpaces: number;
+  expiringSoonSpaces: number;
+  maintenanceSpaces: number;
+  occupancyRate: number;
+  totalAreaSqm: number;
+  occupiedAreaSqm: number;
+  availableAreaSqm: number;
+  floors: DashboardFloorBreakdown[];
+}
+
+export interface DashboardBillingBucket {
+  status: 'PAID' | 'PARTIAL' | 'ISSUED' | 'OVERDUE' | 'DRAFT' | 'VOID';
+  count: number;
+  totalIdr: number;
+  paidIdr: number;
+  outstandingIdr: number;
+}
+
+export interface DashboardExpiringContract {
+  id: string;
+  contractNumber: string;
+  tenantId: string;
+  tenantName: string;
+  endDate: string;
+  daysUntilExpiry: number;
+  totalValueIdr: number;
+  assetCodes: string[];
+  totalAreaSqm: number;
+}
+
+export interface DashboardAuditLogItem {
+  id: string;
+  entityType: string;
+  entityId: string;
+  action: string;
+  actorId: string | null;
+  actorName: string | null;
+  details: Record<string, unknown>;
+  createdAt: string;
+}
+
+export interface DashboardOverviewResponse {
+  generatedAt: string;
+  portfolio: {
+    totalSpaces: number;
+    occupiedSpaces: number;
+    availableSpaces: number;
+    expiringSoonSpaces: number;
+    maintenanceSpaces: number;
+    retiredSpaces: number;
+    occupancyRate: number;
+    totalAreaSqm: number;
+    occupiedAreaSqm: number;
+    availableAreaSqm: number;
+  };
+  buildings: DashboardBuildingBreakdown[];
+  commercial: {
+    activeContractCount: number;
+    draftContractCount: number;
+    expiringSoonCount: number;
+    totalTenants: number;
+    activeContractValueIdr: number;
+    totalInvoicedIdr: number;
+    totalCollectedIdr: number;
+    totalOutstandingIdr: number;
+    collectionRatePercent: number;
+    overdueInvoiceCount: number;
+    overdueAmountIdr: number;
+    billingByStatus: DashboardBillingBucket[];
+  };
+  expiringContracts: DashboardExpiringContract[];
+  recentAuditLogs: DashboardAuditLogItem[];
+}
 
 // ==========================================
 // 7. 5-Stage Tenant Onboarding & Documents
 // ==========================================
 export const MAX_DOCUMENT_SIZE_BYTES = 10_485_760; // 10 MiB
 
+export const stage1CompanyProfileSchema = z
+  .object({
+    companyName: z.string().trim().min(2, 'Company name is required').max(200),
+    legalEntityType: legalEntityTypeSchema,
+    businessSector: z.string().trim().max(160).optional(),
+    npwp: z.string().trim().max(32).optional(),
+    address: z.string().trim().max(500).optional(),
+    expansionPurpose: z.string().trim().max(1000).optional(),
+  })
+  .passthrough();
+
+export const stage2PicLegalSchema = z
+  .object({
+    picName: z.string().trim().min(2, 'PIC name is required').max(120).optional(),
+    picEmail: z.string().trim().email('Valid PIC email is required').optional(),
+    picPhone: z.string().trim().min(8, 'PIC phone must be at least 8 characters').max(30).optional(),
+    picTitle: z.string().trim().max(120).optional(),
+    desiredLeaseMonths: z.coerce.number().int().min(1).max(60).optional(),
+    preferredScheme: paymentSchemeSchema.optional(),
+    requestedMoveInDate: isoDateSchema.optional(),
+  })
+  .passthrough();
+
+export const stage3SpaceSelectionSchema = z
+  .object({
+    notes: z.string().trim().max(1000).optional(),
+    preferredFloor: z.string().trim().max(64).optional(),
+  })
+  .passthrough();
+
+export const stage4DocumentsSchema = z
+  .object({
+    notes: z.string().trim().max(1000).optional(),
+  })
+  .passthrough();
+
+export const stage5ReviewConsentSchema = z
+  .object({
+    consentAccepted: z.boolean().optional(),
+    additionalNotes: z.string().trim().max(1000).optional(),
+  })
+  .passthrough();
+
 export const createApplicationSchema = z.object({
-  requestedAssetIds: z.array(uuidSchema).min(1, 'Select at least one asset'),
+  requestedAssetIds: z.array(uuidSchema).default([]),
   currentStage: z.number().int().min(1).max(5).default(1),
   stageData: z.record(z.unknown()).default({}),
+  tenantId: uuidSchema.nullable().optional(),
   consentAccepted: z.boolean().optional(),
+});
+
+export const updateApplicationStageSchema = z.object({
+  stage: z.coerce.number().int().min(1).max(5),
+  data: z.record(z.unknown()).default({}),
+  requestedAssetIds: z.array(uuidSchema).optional(),
+  consentAccepted: z.boolean().optional(),
+});
+
+export const submitApplicationSchema = z.object({
+  consentAccepted: z.boolean().optional(),
+  additionalNotes: z.string().trim().max(1000).optional(),
+});
+
+export const reviewApplicationSchema = z.object({
+  status: z.enum(['REJECTED', 'CANCELLED', 'PAUSED']),
+  reviewNotes: z.string().trim().min(3, 'Review notes are required (min 3 chars)').max(2000),
+});
+
+export const prepareContractFromApplicationSchema = z.object({
+  contractNumber: z.string().trim().min(3).max(64).optional(),
+  startDate: isoDateSchema.optional(),
+  endDate: isoDateSchema.optional(),
+  totalValueIdr: nonNegativeIdrSchema.optional(),
+  scheme: paymentSchemeSchema.optional(),
+  installmentCount: z.coerce.number().int().min(1).max(24).optional(),
+  dpPercentage: z.coerce.number().min(0).max(100).optional(),
+  utilitiesIncluded: z.boolean().optional(),
+  notes: z.string().trim().max(2000).nullable().optional(),
+  assetPrices: z.record(uuidSchema, nonNegativeIdrSchema).optional(),
+});
+
+export const applicationListQuerySchema = z.object({
+  status: applicationStatusSchema.optional(),
+  search: z.string().trim().max(120).optional(),
+  page: z.coerce.number().int().min(1).default(1),
+  pageSize: z.coerce.number().int().min(1).max(200).default(50),
+});
+
+export const presignDocumentUploadSchema = z.object({
+  documentType: z.string().trim().min(2).max(64),
+  originalFilename: z.string().trim().min(1).max(255),
+  mimeType: allowedDocumentMimeTypeSchema,
+  sizeBytes: z.coerce.number().int().min(1).max(MAX_DOCUMENT_SIZE_BYTES),
 });
 
 export const uploadApplicationDocumentSchema = z.object({
   applicationId: uuidSchema,
   documentType: z.string().trim().min(2).max(64),
+  storageKey: z.string().trim().min(3).max(500).optional(),
   originalFilename: z.string().trim().min(1).max(255),
   mimeType: allowedDocumentMimeTypeSchema,
-  sizeBytes: z.number().int().min(1).max(MAX_DOCUMENT_SIZE_BYTES),
+  sizeBytes: z.coerce.number().int().min(1).max(MAX_DOCUMENT_SIZE_BYTES),
+});
+
+export const registerApplicationDocumentBodySchema = z.object({
+  documentType: z.string().trim().min(2).max(64),
+  storageKey: z.string().trim().min(3).max(500),
+  originalFilename: z.string().trim().min(1).max(255),
+  mimeType: allowedDocumentMimeTypeSchema,
+  sizeBytes: z.coerce.number().int().min(1).max(MAX_DOCUMENT_SIZE_BYTES),
+});
+
+export const verifyApplicationDocumentSchema = z.object({
+  verificationStatus: z.enum(['VALID', 'REVISION_REQUIRED']),
+  reviewerNotes: z.string().trim().max(1000).nullable().optional(),
+});
+
+export const updateOnboardingSettingsSchema = z.object({
+  requiredDocuments: z.record(z.string(), z.array(z.string().trim().min(1))).optional(),
+  uploadLimits: z
+    .object({
+      maxFileSizeBytes: z.coerce.number().int().min(1024).max(MAX_DOCUMENT_SIZE_BYTES),
+      maxUploadsPerHour: z.coerce.number().int().min(1).max(500),
+      allowedMimeTypes: z.array(allowedDocumentMimeTypeSchema).min(1),
+    })
+    .optional(),
 });
 
 export type CreateApplicationInput = z.infer<typeof createApplicationSchema>;
+export type UpdateApplicationStageInput = z.infer<typeof updateApplicationStageSchema>;
+export type SubmitApplicationInput = z.infer<typeof submitApplicationSchema>;
+export type ReviewApplicationInput = z.infer<typeof reviewApplicationSchema>;
+export type PrepareContractFromApplicationInput = z.infer<
+  typeof prepareContractFromApplicationSchema
+>;
+export type ApplicationListQuery = z.infer<typeof applicationListQuerySchema>;
+export type PresignDocumentUploadInput = z.infer<typeof presignDocumentUploadSchema>;
 export type UploadApplicationDocumentInput = z.infer<typeof uploadApplicationDocumentSchema>;
+export type RegisterApplicationDocumentBody = z.infer<
+  typeof registerApplicationDocumentBodySchema
+>;
+export type VerifyApplicationDocumentInput = z.infer<typeof verifyApplicationDocumentSchema>;
+export type UpdateOnboardingSettingsInput = z.infer<typeof updateOnboardingSettingsSchema>;
+
+export interface ApplicationStageData {
+  stage1?: Record<string, unknown>;
+  stage2?: Record<string, unknown>;
+  stage3?: Record<string, unknown>;
+  stage4?: Record<string, unknown>;
+  stage5?: Record<string, unknown>;
+}
+
+export interface ApplicationRequestedAssetItem {
+  id: string;
+  code: string;
+  name: string;
+  subType: string | null;
+  status: 'AVAILABLE' | 'OCCUPIED' | 'MAINTENANCE' | 'RETIRED';
+  areaSqm: number | null;
+  basePriceIdr: number;
+  locationCode: string;
+  locationName: string;
+  buildingCode: string | null;
+  buildingName: string | null;
+}
+
+export interface ApplicationDocumentDto {
+  id: string;
+  applicationId: string;
+  documentType: string;
+  storageKey: string;
+  originalFilename: string;
+  mimeType: 'application/pdf' | 'image/jpeg' | 'image/png';
+  sizeBytes: number;
+  verificationStatus: 'PENDING' | 'VALID' | 'REVISION_REQUIRED';
+  reviewerNotes: string | null;
+  uploadedBy: string;
+  uploadedByName: string | null;
+  reviewedBy: string | null;
+  reviewedByName: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface ApplicationListItem {
+  id: string;
+  tenantId: string | null;
+  tenantName: string | null;
+  contractId: string | null;
+  contractNumber: string | null;
+  contractStatus: 'DRAFT' | 'ACTIVE' | 'COMPLETED' | 'TERMINATED' | null;
+  status:
+    | 'DRAFT'
+    | 'INQUIRY'
+    | 'CONTRACT_PENDING_SIGNATURE'
+    | 'ACTIVE'
+    | 'REJECTED'
+    | 'CANCELLED'
+    | 'PAUSED';
+  currentStage: number;
+  companyName: string | null;
+  legalEntityType: string | null;
+  picName: string | null;
+  picEmail: string | null;
+  requestedAssetIds: string[];
+  requestedAssetCodes: string[];
+  documentCount: number;
+  validDocumentCount: number;
+  pendingDocumentCount: number;
+  revisionDocumentCount: number;
+  consentAcceptedAt: string | null;
+  submittedAt: string | null;
+  reviewedBy: string | null;
+  reviewedByName: string | null;
+  reviewNotes: string | null;
+  createdBy: string;
+  createdByName: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface ApplicationDetailResponse extends ApplicationListItem {
+  stageData: ApplicationStageData;
+  requestedAssets: ApplicationRequestedAssetItem[];
+  documents: ApplicationDocumentDto[];
+}
+
+export interface OnboardingSettingsDto {
+  requiredDocuments: Record<string, string[]>;
+  uploadLimits: {
+    maxFileSizeBytes: number;
+    maxUploadsPerHour: number;
+    allowedMimeTypes: ('application/pdf' | 'image/jpeg' | 'image/png')[];
+  };
+}
+
+// ==========================================
+// 7b. Admin Accounts, Audit Logs & Notifications
+// ==========================================
+export const updateAccountStatusSchema = z.object({
+  isSuspended: z.boolean(),
+  reason: z.string().trim().max(500).optional(),
+});
+
+export const accountListQuerySchema = z.object({
+  role: userRoleSchema.optional(),
+  isSuspended: z
+    .enum(['true', 'false'])
+    .transform((v) => v === 'true')
+    .optional(),
+  search: z.string().trim().max(120).optional(),
+  page: z.coerce.number().int().min(1).default(1),
+  pageSize: z.coerce.number().int().min(1).max(200).default(50),
+});
+
+export const auditLogListQuerySchema = z.object({
+  entityType: z.string().trim().max(64).optional(),
+  action: z.string().trim().max(64).optional(),
+  actorId: uuidSchema.optional(),
+  search: z.string().trim().max(120).optional(),
+  page: z.coerce.number().int().min(1).default(1),
+  pageSize: z.coerce.number().int().min(1).max(200).default(50),
+});
+
+export type UpdateAccountStatusInput = z.infer<typeof updateAccountStatusSchema>;
+export type AccountListQuery = z.infer<typeof accountListQuerySchema>;
+export type AuditLogListQuery = z.infer<typeof auditLogListQuerySchema>;
+
+export interface AccountItem {
+  id: string;
+  email: string;
+  fullName: string;
+  role: 'admin' | 'internal' | 'client';
+  isSuspended: boolean;
+  tenantId: string | null;
+  tenantName: string | null;
+  activeSessionCount: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface AuditLogItem {
+  id: string;
+  entityType: string;
+  entityId: string;
+  action: string;
+  actorId: string | null;
+  actorName: string | null;
+  actorEmail: string | null;
+  actorRole: string | null;
+  details: Record<string, unknown>;
+  createdAt: string;
+}
+
+export type NotificationCategory =
+  | 'INQUIRY_REVIEW'
+  | 'CONTRACT_PENDING_SIGNATURE'
+  | 'CONTRACT_EXPIRING_SOON'
+  | 'INVOICE_OVERDUE';
+
+export interface NotificationItem {
+  id: string;
+  category: NotificationCategory;
+  severity: 'info' | 'warning' | 'danger';
+  title: string;
+  description: string;
+  href: string;
+  entityId: string;
+  timestamp: string;
+  meta?: Record<string, unknown>;
+}
+
+export interface NotificationsResponse {
+  unreadCount: number;
+  counts: {
+    inquiryReview: number;
+    contractPendingSignature: number;
+    contractExpiringSoon: number;
+    invoiceOverdue: number;
+  };
+  items: NotificationItem[];
+}
 
 // ==========================================
 // 8. Standard API Error & Health DTOs

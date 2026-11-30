@@ -16,7 +16,7 @@ export function LoginPage() {
   const { user, isLoading, login } = useAuth();
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
-  const nextPath = searchParams.get('next') || '/map';
+  const rawNext = searchParams.get('next');
 
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -24,7 +24,8 @@ export function LoginPage() {
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   if (!isLoading && user) {
-    return <Navigate to={nextPath} replace />;
+    const dest = rawNext || (user.role === 'client' ? '/portal' : '/');
+    return <Navigate to={dest} replace />;
   }
 
   const handleSubmit = async (e: FormEvent) => {
@@ -32,8 +33,9 @@ export function LoginPage() {
     setErrorMsg(null);
     setSubmitting(true);
     try {
-      await login({ email: email.trim(), password });
-      navigate(nextPath, { replace: true });
+      const loggedIn = await login({ email: email.trim(), password });
+      const dest = rawNext || (loggedIn.role === 'client' ? '/portal' : '/');
+      navigate(dest, { replace: true });
     } catch (err) {
       if (err instanceof ApiClientError) {
         setErrorMsg(err.message);

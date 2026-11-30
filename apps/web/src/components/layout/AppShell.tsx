@@ -3,17 +3,22 @@ import {
   Building2,
   ClipboardCheck,
   FileText,
+  Home,
   Layers,
+  LayoutDashboard,
   LogOut,
   Map as MapIcon,
   Menu,
   Palette,
   Receipt,
   Settings,
+  ShieldCheck,
+  Users,
   X,
 } from 'lucide-react';
 import { type ReactNode, useState } from 'react';
 import { NavLink, useLocation, useNavigate } from 'react-router-dom';
+import { NotificationsBell } from '@/components/layout/NotificationsBell';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/status-badge';
 import { useAuth } from '@/contexts/AuthContext';
@@ -23,39 +28,48 @@ interface NavItem {
   label: string;
   to: string;
   icon: typeof Palette;
-  phaseBadge?: string;
-  disabled?: boolean;
 }
 
 const OPERATIONS_NAV: NavItem[] = [
+  { label: 'Executive Dashboard', to: '/', icon: LayoutDashboard },
   { label: 'Spatial Map', to: '/map', icon: MapIcon },
   { label: 'Assets & Units', to: '/assets', icon: Building2 },
 ];
 
-const UPCOMING_NAV: NavItem[] = [
-  { label: 'Contracts', to: '/contracts', icon: FileText, phaseBadge: 'P2', disabled: true },
-  { label: 'Billing Ledger', to: '/billing', icon: Receipt, phaseBadge: 'P2', disabled: true },
-  {
-    label: 'Tenant Onboarding',
-    to: '/onboarding',
-    icon: ClipboardCheck,
-    phaseBadge: 'P3',
-    disabled: true,
-  },
+const COMMERCIAL_NAV: NavItem[] = [
+  { label: 'Tenants', to: '/tenants', icon: Users },
+  { label: 'Contracts', to: '/contracts', icon: FileText },
+  { label: 'Billing Ledger', to: '/billing', icon: Receipt },
+  { label: 'Tenant Onboarding', to: '/onboarding', icon: ClipboardCheck },
 ];
 
-const SYSTEM_NAV: NavItem[] = [
-  {
-    label: 'Design System',
-    to: '/design-system',
-    icon: Palette,
-    phaseBadge: 'UI',
-  },
+const ADMIN_SYSTEM_NAV: NavItem[] = [
+  { label: 'Accounts & Audit', to: '/accounts', icon: ShieldCheck },
+  { label: 'Design System', to: '/design-system', icon: Palette },
+];
+
+const INTERNAL_SYSTEM_NAV: NavItem[] = [
+  { label: 'Design System', to: '/design-system', icon: Palette },
+];
+
+const CLIENT_PORTAL_NAV: NavItem[] = [
+  { label: 'Client Portal', to: '/portal', icon: Home },
+  { label: 'My Contracts', to: '/contracts', icon: FileText },
+  { label: 'My Invoices', to: '/billing', icon: Receipt },
+  { label: 'My Onboarding', to: '/onboarding', icon: ClipboardCheck },
 ];
 
 const ROUTE_TITLES: Record<string, string> = {
+  '/': 'Executive Portfolio Dashboard',
+  '/portal': 'Tenant Client Portal',
   '/map': 'Spatial Floorplan Workspace',
   '/assets': 'Polymorphic Asset Directory',
+  '/tenants': 'Commercial Tenant Directory',
+  '/contracts': 'Lease Contracts & Allocations',
+  '/billing': 'Billing & Payment Ledger',
+  '/onboarding': 'Tenant Onboarding Queue',
+  '/onboarding/new': '5-Stage Tenant Onboarding Wizard',
+  '/accounts': 'Accounts & Immutable Audit Logs',
   '/design-system': 'Design System Reference',
 };
 
@@ -77,40 +91,32 @@ export function AppShell({ children, fullBleed = false }: AppShellProps) {
   const location = useLocation();
   const navigate = useNavigate();
   const { user, logout } = useAuth();
+  const isClient = user?.role === 'client';
 
   const handleLogout = async () => {
     await logout();
     navigate('/login', { replace: true });
   };
 
-  const pageBreadcrumb = ROUTE_TITLES[location.pathname] ?? 'Workspace';
+  const pageBreadcrumb =
+    (location.pathname === '/' && isClient ? 'Tenant Client Portal' : ROUTE_TITLES[location.pathname]) ??
+    (location.pathname.startsWith('/tenants/')
+      ? 'Tenant Profile & Portfolio'
+      : location.pathname.startsWith('/onboarding/')
+        ? 'Onboarding Review Workspace'
+        : 'Workspace');
 
   const renderNavSection = (title: string, items: NavItem[]) => (
     <div className="space-y-1">
       <div className="px-2.5 pb-1 type-micro-label">{title}</div>
       {items.map((item) => {
         const Icon = item.icon;
-        const isActive = location.pathname === item.to;
-
-        if (item.disabled) {
-          return (
-            <div
-              key={item.to}
-              aria-disabled="true"
-              className="flex h-8 items-center justify-between rounded-md px-2.5 text-[13px] text-[var(--text-muted)] opacity-60 select-none"
-            >
-              <span className="flex items-center gap-2.5 truncate">
-                <Icon className="size-4 shrink-0" />
-                <span className="truncate">{item.label}</span>
-              </span>
-              {item.phaseBadge && (
-                <span className="font-mono-data text-[10px] rounded border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-1.5 py-0.5 text-[var(--text-muted)]">
-                  {item.phaseBadge}
-                </span>
-              )}
-            </div>
-          );
-        }
+        const isActive =
+          item.to === '/'
+            ? location.pathname === '/'
+            : item.to === '/portal'
+              ? location.pathname === '/portal' || location.pathname === '/'
+              : location.pathname === item.to || location.pathname.startsWith(`${item.to}/`);
 
         return (
           <NavLink
@@ -140,11 +146,6 @@ export function AppShell({ children, fullBleed = false }: AppShellProps) {
               />
               <span className="truncate">{item.label}</span>
             </span>
-            {item.phaseBadge && (
-              <span className="relative z-10 font-mono-data text-[10px] rounded border border-[var(--border-strong)] bg-[var(--bg-surface)] px-1.5 py-0.5 text-[var(--text-secondary)]">
-                {item.phaseBadge}
-              </span>
-            )}
           </NavLink>
         );
       })}
@@ -164,7 +165,7 @@ export function AppShell({ children, fullBleed = false }: AppShellProps) {
               INTIVA <span className="font-mono-data text-[11px] text-[var(--text-muted)]">v2</span>
             </div>
             <div className="text-[10px] uppercase tracking-[0.06em] text-[var(--text-muted)]">
-              Spatial Asset OS
+              {isClient ? 'Client Portal' : 'Spatial Asset OS'}
             </div>
           </div>
         </div>
@@ -181,9 +182,18 @@ export function AppShell({ children, fullBleed = false }: AppShellProps) {
 
       {/* Navigation */}
       <nav className="flex-1 space-y-6 overflow-y-auto px-3 py-4">
-        {renderNavSection('Spatial & Assets', OPERATIONS_NAV)}
-        {renderNavSection('Commercial (Scheduled)', UPCOMING_NAV)}
-        {renderNavSection('System', SYSTEM_NAV)}
+        {isClient ? (
+          renderNavSection('Tenant Workspace', CLIENT_PORTAL_NAV)
+        ) : (
+          <>
+            {renderNavSection('Operations & Spatial', OPERATIONS_NAV)}
+            {renderNavSection('Commercial Engine', COMMERCIAL_NAV)}
+            {renderNavSection(
+              'Administration',
+              user?.role === 'admin' ? ADMIN_SYSTEM_NAV : INTERNAL_SYSTEM_NAV,
+            )}
+          </>
+        )}
       </nav>
 
       {/* Sidebar Footer */}
@@ -194,7 +204,7 @@ export function AppShell({ children, fullBleed = false }: AppShellProps) {
               PT INTI · Bandung
             </div>
             <div className="font-mono-data text-[11px] text-[var(--text-muted)]">
-              SRID 4326 · PostGIS
+              {isClient ? 'Scoped Tenant Access' : 'SRID 4326 · PostGIS'}
             </div>
           </div>
           <Settings className="size-3.5 shrink-0 text-[var(--text-muted)]" />
@@ -246,7 +256,9 @@ export function AppShell({ children, fullBleed = false }: AppShellProps) {
             </div>
           </div>
 
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-2.5">
+            {user && <NotificationsBell />}
+
             {user && (
               <Badge variant="outline" className="font-mono-data uppercase">
                 {user.role}

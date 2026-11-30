@@ -28,6 +28,37 @@
   --brand-danger-border: #FECACA;
   --brand-danger-text: #B91C1C;
 
+  /* Semantic Status & Chart Tokens (1:1 with DESIGN_SYSTEM.md §4) */
+  --status-available-bg: #ECFDF5;
+  --status-available-text: #047857;
+  --status-available-border: #A7F3D0;
+  --status-available-fill: #10B981;
+  --status-available-stroke: #059669;
+
+  --status-occupied-bg: #EFF6FF;
+  --status-occupied-text: #1D4ED8;
+  --status-occupied-border: #BFDBFE;
+  --status-occupied-fill: #3B82F6;
+  --status-occupied-stroke: #2563EB;
+
+  --status-expiring-bg: #FFFBEB;
+  --status-expiring-text: #B45309;
+  --status-expiring-border: #FDE68A;
+  --status-expiring-fill: #F59E0B;
+  --status-expiring-stroke: #D97706;
+
+  --status-maintenance-bg: #FEF2F2;
+  --status-maintenance-text: #B91C1C;
+  --status-maintenance-border: #FECACA;
+  --status-maintenance-fill: #EF4444;
+  --status-maintenance-stroke: #DC2626;
+
+  --status-retired-bg: #F1F5F9;
+  --status-retired-text: #475569;
+  --status-retired-border: #CBD5E1;
+  --status-retired-fill: #94A3B8;
+  --status-retired-stroke: #64748B;
+
   /* Typography Families */
   --font-sans: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;

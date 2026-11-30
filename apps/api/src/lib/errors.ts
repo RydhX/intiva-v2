@@ -51,6 +51,12 @@ export class ConflictError extends AppError {
   }
 }
 
+export class TooManyRequestsError extends AppError {
+  constructor(message = 'Too many requests', details?: unknown) {
+    super(429, 'RATE_LIMIT_EXCEEDED', message, details);
+  }
+}
+
 interface PgErrorLike {
   code?: string;
   constraint?: string;

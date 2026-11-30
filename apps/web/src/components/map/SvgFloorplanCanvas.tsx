@@ -53,6 +53,8 @@ interface HoverTooltipState {
 const MIN_SCALE = 0.35;
 const MAX_SCALE = 8;
 const BASE_STAGE_WIDTH = 1000;
+const IGNORED_STRUCTURAL_ID_RE =
+  /^(?:layer|master|background|bg|base|grid|frame|border|outline|wall|walls|corel|metadata|defs|clip|mask|guide|guides|canvas|sheet|titleblock)(?:[_-].*)?$/i;
 
 function clamp(val: number, min: number, max: number): number {
   return Math.min(max, Math.max(min, val));
@@ -204,9 +206,13 @@ export function SvgFloorplanCanvas({
     const svgEl = host.querySelector('svg');
     if (!svgEl) return;
 
-    // Neutralize any unmapped CorelDRAW unit shapes so raw neon yellow never leaks
+    // Neutralize any unmapped CorelDRAW unit shapes so raw neon yellow never leaks,
+    // while leaving <defs>/<clipPath>/<mask> and structural background shapes untouched.
     const allShapes = svgEl.querySelectorAll<SVGElement>('polygon[id], rect[id], path[id]');
     allShapes.forEach((el) => {
+      if (el.closest('defs, clipPath, mask, pattern, symbol')) return;
+      const elemId = (el.getAttribute('id') ?? '').trim();
+      if (!elemId || IGNORED_STRUCTURAL_ID_RE.test(elemId)) return;
       el.removeAttribute('data-asset-id');
       el.removeAttribute('data-asset-code');
       el.removeAttribute('data-display-status');

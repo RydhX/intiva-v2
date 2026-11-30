@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   STATUS_TOKENS,
   buildMapLibreStatusColorExpression,
+  computeInstallmentSchedule,
   createContractSchema,
   formatAreaSqm,
   formatIdr,
@@ -138,5 +139,58 @@ describe('formatters & STATUS_TOKENS', () => {
     expect(STATUS_TOKENS.AVAILABLE.map.fill).toBe('#10B981');
     expect(STATUS_TOKENS.EXPIRING_SOON.map.stroke).toBe('#D97706');
     expect(buildMapLibreStatusColorExpression('fill')).toContain('#3B82F6');
+  });
+});
+
+describe('computeInstallmentSchedule exact IDR math', () => {
+  it('generates 1 invoice matching totalValueIdr for LUNAS', () => {
+    const items = computeInstallmentSchedule({
+      totalValueIdr: 432_000_000,
+      scheme: 'LUNAS',
+      installmentCount: 1,
+      dpPercentage: 0,
+      startDate: '2026-01-01',
+      endDate: '2026-12-31',
+      contractNumber: 'CTR/TEST/001',
+    });
+    expect(items).toHaveLength(1);
+    expect(items[0]!.totalIdr).toBe(432_000_000);
+    expect(items[0]!.installmentNo).toBe(1);
+  });
+
+  it('distributes remainder onto final installment for TERMIN with exact Rupiah sum', () => {
+    const total = 100_000_001;
+    const items = computeInstallmentSchedule({
+      totalValueIdr: total,
+      scheme: 'TERMIN',
+      installmentCount: 3,
+      dpPercentage: 0,
+      startDate: '2026-01-01',
+      endDate: '2026-12-31',
+    });
+    expect(items).toHaveLength(3);
+    expect(items[0]!.totalIdr).toBe(33_333_333);
+    expect(items[1]!.totalIdr).toBe(33_333_333);
+    expect(items[2]!.totalIdr).toBe(33_333_335);
+    expect(items.reduce((s, i) => s + i.totalIdr, 0)).toBe(total);
+  });
+
+  it('generates DP invoice + remaining installments matching totalValueIdr to the exact Rupiah', () => {
+    const total = 100_000_001;
+    const items = computeInstallmentSchedule({
+      totalValueIdr: total,
+      scheme: 'DP',
+      installmentCount: 3,
+      dpPercentage: 33.33,
+      startDate: '2026-01-01',
+      endDate: '2026-12-31',
+    });
+    expect(items).toHaveLength(4);
+    expect(items[0]!.isDp).toBe(true);
+    expect(items[0]!.totalIdr).toBe(33_330_000);
+    expect(items[1]!.totalIdr).toBe(22_223_333);
+    expect(items[2]!.totalIdr).toBe(22_223_333);
+    expect(items[3]!.totalIdr).toBe(22_223_335);
+    expect(items.reduce((s, i) => s + i.totalIdr, 0)).toBe(total);
   });
 });

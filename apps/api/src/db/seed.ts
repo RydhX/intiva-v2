@@ -6,7 +6,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { GeoJsonMultiPolygon, GeoJsonPolygon, SvgViewBox } from '@intiva/shared';
 import { hashPassword } from '../lib/password.js';
-import { uploadSvgToMinio } from '../lib/storage.js';
+import { uploadObjectToMinio, uploadSvgToMinio } from '../lib/storage.js';
 import { db, pool } from './index.js';
 import {
   assetActivities,
@@ -275,6 +275,7 @@ function formatIsoDateOffset(daysOffset: number): string {
 
 function encryptStagePayload(payload: Record<string, unknown>, ivSeed: string) {
   const keyHex =
+    process.env.TENANT_DATA_ENCRYPTION_KEY ??
     process.env.ONBOARDING_ENCRYPTION_KEY ??
     '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef';
   const key = Buffer.from(keyHex.slice(0, 64), 'hex');
@@ -1090,6 +1091,10 @@ async function seed() {
           ),
           stage2: encryptStagePayload(
             {
+              picName: 'Andi Wijaya',
+              picEmail: 'andi.wijaya@nusantaratech.co.id',
+              picPhone: '+62-811-2201-8840',
+              picTitle: 'VP Engineering',
               desiredLeaseMonths: 12,
               preferredScheme: 'TERMIN',
               requestedMoveInDate: formatIsoDateOffset(30),
@@ -1197,6 +1202,17 @@ async function seed() {
   const seededFloorSummary = parsedFloors
     .map((f) => `${f.spec.code}(${f.parsed ? f.parsed.detectedUnits.length : 0} units)`)
     .join(', ');
+
+  // Upload a minimal valid PDF object to MinIO so presigned download works for seeded doc001
+  const minimalPdf = Buffer.from(
+    '%PDF-1.4\n1 0 obj<<>>endobj\n2 0 obj<< /Type /Catalog /Pages 3 0 R >>endobj\n3 0 obj<< /Type /Pages /Kids [4 0 R] /Count 1 >>endobj\n4 0 obj<< /Type /Page /Parent 3 0 R /MediaBox [0 0 300 144] >>endobj\ntrailer<< /Root 2 0 R >>\n%%EOF\n',
+    'utf8',
+  );
+  await uploadObjectToMinio({
+    storageKey: 'onboarding/80000000-0000-4000-8000-000000000001/nib-pt-nusantara.pdf',
+    content: minimalPdf,
+    contentType: 'application/pdf',
+  });
 
   console.log('[db:seed] Seed completed deterministically:');
   console.log('  - Site: Kawasan Pusat PT INTI — Bandung (EPSG:4326 from KawasanPusat_PTINTI_77.shp)');

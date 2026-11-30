@@ -1,0 +1,388 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>Invoice {{ data.invoice_number }}</title>
+  <style>
+    @page {
+      size: A4;
+      margin: 16mm 16mm 18mm 16mm;
+    }
+    body {
+      font-family: Helvetica, Arial, sans-serif;
+      font-size: 9.5pt;
+      line-height: 1.45;
+      color: #0F172A;
+      margin: 0;
+      padding: 0;
+    }
+    .mono {
+      font-family: "Courier New", Courier, monospace;
+    }
+    .muted {
+      color: #64748B;
+    }
+    .secondary {
+      color: #475569;
+    }
+    .header-table {
+      width: 100%;
+      border-collapse: collapse;
+      border-bottom: 2px solid #0F172A;
+      padding-bottom: 10px;
+      margin-bottom: 16px;
+    }
+    .header-table td {
+      vertical-align: top;
+      padding-bottom: 10px;
+    }
+    .brand-title {
+      font-size: 16pt;
+      font-weight: bold;
+      letter-spacing: -0.5px;
+      color: #0F172A;
+      margin: 0;
+    }
+    .brand-sub {
+      font-size: 8pt;
+      text-transform: uppercase;
+      letter-spacing: 1px;
+      color: #64748B;
+      margin-top: 2px;
+    }
+    .doc-label {
+      font-size: 18pt;
+      font-weight: bold;
+      text-align: right;
+      color: #0F172A;
+      margin: 0;
+    }
+    .doc-number {
+      font-size: 10pt;
+      text-align: right;
+      color: #2563EB;
+      margin-top: 3px;
+    }
+    .status-pill {
+      display: inline-block;
+      padding: 2px 8px;
+      font-size: 8pt;
+      font-weight: bold;
+      border: 1px solid #CBD5E1;
+      background-color: #F1F5F9;
+      color: #0F172A;
+      margin-top: 4px;
+    }
+    .status-PAID {
+      background-color: #ECFDF5;
+      color: #047857;
+      border-color: #A7F3D0;
+    }
+    .status-PARTIAL {
+      background-color: #FFFBEB;
+      color: #B45309;
+      border-color: #FDE68A;
+    }
+    .status-OVERDUE {
+      background-color: #FEF2F2;
+      color: #B91C1C;
+      border-color: #FECACA;
+    }
+    .status-ISSUED {
+      background-color: #EFF6FF;
+      color: #1D4ED8;
+      border-color: #BFDBFE;
+    }
+    .meta-grid {
+      width: 100%;
+      border-collapse: collapse;
+      margin-bottom: 18px;
+    }
+    .meta-grid td {
+      vertical-align: top;
+      width: 50%;
+      padding: 10px 12px;
+      border: 1px solid #E4E7EC;
+      background-color: #F7F8FA;
+    }
+    .section-label {
+      font-size: 7.5pt;
+      font-weight: bold;
+      text-transform: uppercase;
+      letter-spacing: 0.8px;
+      color: #64748B;
+      margin-bottom: 5px;
+    }
+    .kv-table {
+      width: 100%;
+      border-collapse: collapse;
+    }
+    .kv-table td {
+      border: none;
+      background: transparent;
+      padding: 2px 0;
+      font-size: 9pt;
+    }
+    .kv-label {
+      color: #64748B;
+      width: 42%;
+    }
+    .kv-val {
+      text-align: right;
+      font-weight: bold;
+      color: #0F172A;
+    }
+    .items-table {
+      width: 100%;
+      border-collapse: collapse;
+      margin-bottom: 16px;
+    }
+    .items-table th {
+      background-color: #0F172A;
+      color: #FFFFFF;
+      font-size: 8pt;
+      text-transform: uppercase;
+      letter-spacing: 0.6px;
+      padding: 7px 8px;
+      text-align: left;
+      border: 1px solid #0F172A;
+    }
+    .items-table th.num,
+    .items-table td.num {
+      text-align: right;
+    }
+    .items-table td {
+      padding: 8px;
+      border: 1px solid #E4E7EC;
+      font-size: 9pt;
+      vertical-align: top;
+    }
+    .totals-wrap {
+      width: 100%;
+      border-collapse: collapse;
+      margin-bottom: 18px;
+    }
+    .totals-wrap td.spacer {
+      width: 52%;
+      vertical-align: top;
+      padding-right: 14px;
+    }
+    .totals-box {
+      width: 100%;
+      border-collapse: collapse;
+      border: 1px solid #CBD5E1;
+    }
+    .totals-box td {
+      padding: 6px 10px;
+      border-bottom: 1px solid #E4E7EC;
+      font-size: 9pt;
+    }
+    .totals-box tr.grand td {
+      background-color: #0F172A;
+      color: #FFFFFF;
+      font-weight: bold;
+      font-size: 10pt;
+      border-bottom: none;
+    }
+    .totals-box tr.balance td {
+      background-color: #F7F8FA;
+      font-weight: bold;
+      color: #0F172A;
+      border-bottom: none;
+    }
+    .payments-section {
+      margin-top: 12px;
+      margin-bottom: 16px;
+    }
+    .sub-table {
+      width: 100%;
+      border-collapse: collapse;
+    }
+    .sub-table th {
+      background-color: #F1F3F6;
+      color: #475569;
+      font-size: 7.5pt;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+      padding: 5px 8px;
+      text-align: left;
+      border: 1px solid #E4E7EC;
+    }
+    .sub-table td {
+      padding: 6px 8px;
+      font-size: 8.5pt;
+      border: 1px solid #E4E7EC;
+    }
+    .footer-note {
+      margin-top: 22px;
+      padding-top: 10px;
+      border-top: 1px solid #E4E7EC;
+      font-size: 8pt;
+      color: #64748B;
+    }
+  </style>
+</head>
+<body>
+  <table class="header-table">
+    <tr>
+      <td style="width: 58%;">
+        <div class="brand-title">PT INTI (Persero) · INTIVA</div>
+        <div class="brand-sub">Commercial Asset &amp; Lease Operations</div>
+        <div class="secondary" style="margin-top: 6px; font-size: 8.5pt;">
+          Jl. Moch. Toha No. 77, Cigereleng, Regol<br />
+          Kota Bandung 40253, Jawa Barat — Indonesia
+        </div>
+      </td>
+      <td style="width: 42%; text-align: right;">
+        <div class="doc-label">INVOICE</div>
+        <div class="doc-number mono">{{ data.invoice_number }}</div>
+        <div>
+          <span class="status-pill status-{{ data.effective_status }}">
+            {{ data.effective_status }}
+          </span>
+        </div>
+      </td>
+    </tr>
+  </table>
+
+  <table class="meta-grid">
+    <tr>
+      <td>
+        <div class="section-label">Billed To</div>
+        <div style="font-size: 10.5pt; font-weight: bold; margin-bottom: 3px;">
+          {{ data.tenant_name }}
+        </div>
+        {% if data.tenant_legal_entity %}
+        <div class="secondary" style="font-size: 8.5pt;">Entity: {{ data.tenant_legal_entity }}</div>
+        {% endif %}
+        <div class="secondary" style="font-size: 8.5pt;">Attn: {{ data.tenant_pic_name }}</div>
+        <div class="secondary" style="font-size: 8.5pt;">{{ data.tenant_pic_email }} · {{ data.tenant_pic_phone }}</div>
+        {% if data.tenant_npwp %}
+        <div class="mono secondary" style="font-size: 8pt; margin-top: 2px;">NPWP: {{ data.tenant_npwp }}</div>
+        {% endif %}
+        {% if data.tenant_address %}
+        <div class="muted" style="font-size: 8pt; margin-top: 3px;">{{ data.tenant_address }}</div>
+        {% endif %}
+      </td>
+      <td>
+        <div class="section-label">Invoice &amp; Contract Metadata</div>
+        <table class="kv-table">
+          <tr>
+            <td class="kv-label">Contract Ref</td>
+            <td class="kv-val mono">{{ data.contract_number }}</td>
+          </tr>
+          <tr>
+            <td class="kv-label">Installment No.</td>
+            <td class="kv-val mono">#{{ data.installment_no }}</td>
+          </tr>
+          <tr>
+            <td class="kv-label">Issue Date</td>
+            <td class="kv-val mono">{{ data.issue_date }}</td>
+          </tr>
+          <tr>
+            <td class="kv-label">Due Date</td>
+            <td class="kv-val mono">{{ data.due_date }}</td>
+          </tr>
+          <tr>
+            <td class="kv-label">Payment Scheme</td>
+            <td class="kv-val mono">{{ data.payment_scheme }}</td>
+          </tr>
+        </table>
+      </td>
+    </tr>
+  </table>
+
+  <table class="items-table">
+    <thead>
+      <tr>
+        <th style="width: 7%;">#</th>
+        <th style="width: 49%;">Description</th>
+        <th class="num" style="width: 10%;">Qty</th>
+        <th class="num" style="width: 17%;">Unit Price</th>
+        <th class="num" style="width: 17%;">Amount (IDR)</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for item in data['items'] %}
+      <tr>
+        <td class="mono muted">{{ loop.index }}</td>
+        <td>{{ item.description }}</td>
+        <td class="num mono">{{ "%.2f"|format(item.quantity) }}</td>
+        <td class="num mono">{{ item.unit_price_idr | idr }}</td>
+        <td class="num mono" style="font-weight: bold;">{{ item.amount_idr | idr }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+
+  <table class="totals-wrap">
+    <tr>
+      <td class="spacer">
+        <div style="border: 1px solid #E4E7EC; background-color: #F7F8FA; padding: 10px;">
+          <div class="section-label">Remittance Instructions</div>
+          <div style="font-size: 8.5pt; color: #475569;">
+            Please transfer funds citing invoice number <strong class="mono">{{ data.invoice_number }}</strong>.<br />
+            Bank Mandiri Cab. Bandung Moch. Toha<br />
+            Account: <span class="mono">130-00-0770-2026</span> · a.n. PT INTI (Persero)
+          </div>
+        </div>
+      </td>
+      <td>
+        <table class="totals-box">
+          <tr>
+            <td class="secondary">Subtotal</td>
+            <td class="mono" style="text-align: right;">{{ data.subtotal_idr | idr }}</td>
+          </tr>
+          <tr>
+            <td class="secondary">Tax (PPN)</td>
+            <td class="mono" style="text-align: right;">{{ data.tax_idr | idr }}</td>
+          </tr>
+          <tr class="grand">
+            <td>Total Invoiced</td>
+            <td class="mono" style="text-align: right;">{{ data.total_idr | idr }}</td>
+          </tr>
+          <tr>
+            <td class="secondary">Paid to Date</td>
+            <td class="mono" style="text-align: right; color: #047857;">{{ data.paid_idr | idr }}</td>
+          </tr>
+          <tr class="balance">
+            <td>Remaining Balance</td>
+            <td class="mono" style="text-align: right;">{{ data.remaining_idr | idr }}</td>
+          </tr>
+        </table>
+      </td>
+    </tr>
+  </table>
+
+  {% if data.payments and data.payments|length > 0 %}
+  <div class="payments-section">
+    <div class="section-label">Recorded Payment Ledger</div>
+    <table class="sub-table">
+      <thead>
+        <tr>
+          <th>Date</th>
+          <th>Method</th>
+          <th>Reference</th>
+          <th style="text-align: right;">Amount (IDR)</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for pay in data.payments %}
+        <tr>
+          <td class="mono">{{ pay.payment_date }}</td>
+          <td class="mono">{{ pay.payment_method }}</td>
+          <td class="mono">{{ pay.reference_no or '—' }}</td>
+          <td class="mono" style="text-align: right; font-weight: bold;">{{ pay.amount_idr | idr }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% endif %}
+
+  <div class="footer-note">
+    Generated electronically by INTIVA v2 Spatial Asset Management System · {{ generated_at }} UTC.
+    This document serves as an official billing statement for commercial lease obligations.
+  </div>
+</body>
+</html>

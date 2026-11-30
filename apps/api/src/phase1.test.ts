@@ -1,9 +1,10 @@
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { createApp } from './app.js';
 import { pool } from './db/index.js';
 
 const FLOOR_1_ID = '20000000-0000-4000-8000-000000000003';
 const FLOOR_2_ID = '20000000-0000-4000-8000-000000000004';
+const FLOOR_11_ID = '20000000-0000-4000-8000-000000000006';
 const BUILDING_GKP_ID = '20000000-0000-4000-8000-000000000002';
 const ASSET_L1_R01_ID = '30000000-0000-4000-8000-000000000101';
 const SUSPENDED_USER_ID = '10000000-0000-4000-8000-000000000099';
@@ -334,5 +335,85 @@ describe('Phase 1.5 API — Auth/RBAC, Bandung Spatial Tree, SVG Floorplans, and
     expect(detailBody.asset.svgPolygonId).toBe('L1_R01');
     expect(detailBody.asset.displayStatus).toBe('EXPIRING_SOON');
     expect(detailBody.asset.activeContract?.tenantName).toBe('CV Kopi Senja Sejahtera');
+  });
+
+  it('imports non-georeferenced SVG floorplan without lat/lng and replaces stale unallocated units', async () => {
+    const { cookie } = await loginAs(app, 'admin@intiva.id', 'Admin123!');
+
+    // Seed a stale unallocated dummy unit on Floor 11 to verify replaceUnallocated=true cleans it up
+    await pool.query(
+      `
+        INSERT INTO assets (location_id, code, name, category, sub_type, status, area_sqm, base_price_idr, svg_polygon_id, specs)
+        VALUES ($1, 'GKP-L11-STALE', 'Stale Dummy Unit', 'SPACE', 'OFFICE', 'AVAILABLE', 45.00, 10000000, 'L11_OLD', '{}'::jsonb)
+        ON CONFLICT (code) DO NOTHING
+      `,
+      [FLOOR_11_ID],
+    );
+
+    const sampleSvg =
+      '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 400"><polygon id="L11_R01" points="10,10 390,10 390,390 10,390"/><polygon id="L11_R02" points="410,10 790,10 790,390 410,390"/></svg>';
+
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+      const url = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
+      if (url.endsWith('/spatial/parse-svg')) {
+        return new Response(
+          JSON.stringify({
+            viewBox: { x: 0, y: 0, width: 800, height: 400, raw: '0 0 800 400' },
+            sanitizedSvg: sampleSvg,
+            detectedUnits: [
+              { svgPolygonId: 'L11_R01', label: 'L11 R01', elementTag: 'polygon', relativeAreaRatio: 0.5 },
+              { svgPolygonId: 'L11_R02', label: 'L11 R02', elementTag: 'polygon', relativeAreaRatio: 0.5 },
+            ],
+          }),
+          { status: 200, headers: { 'content-type': 'application/json' } },
+        );
+      }
+      return fetch(input, init);
+    });
+
+    try {
+      const form = new FormData();
+      form.append('file', new Blob([sampleSvg], { type: 'image/svg+xml' }), 'GKP_L11_test.svg');
+      form.append('replaceUnallocated', 'true');
+
+      const importRes = await app.request(`/api/locations/${FLOOR_11_ID}/import-svg`, {
+        method: 'POST',
+        headers: { cookie },
+        body: form,
+      });
+      expect(importRes.status).toBe(200);
+
+      const importBody = (await importRes.json()) as {
+        importedCount: number;
+        createdCount: number;
+        removedCount: number;
+        viewBox: { width: number; height: number };
+        assets: Array<{ code: string; svgPolygonId: string }>;
+      };
+      expect(importBody.importedCount).toBe(2);
+      expect(importBody.createdCount).toBe(2);
+      expect(importBody.removedCount).toBeGreaterThanOrEqual(1);
+      expect(importBody.viewBox.width).toBe(800);
+      expect(importBody.assets.map((a) => a.svgPolygonId)).toEqual(['L11_R01', 'L11_R02']);
+
+      // Floorplan endpoint should now serve the uploaded SVG and only the 2 clean units
+      const fpRes = await app.request(`/api/spatial/floors/${FLOOR_11_ID}/floorplan`, {
+        headers: { cookie },
+      });
+      expect(fpRes.status).toBe(200);
+      const fpBody = (await fpRes.json()) as {
+        svgContent: string | null;
+        assets: Array<{ code: string; svgPolygonId: string | null }>;
+      };
+      expect(fpBody.svgContent).toContain('id="L11_R01"');
+      expect(fpBody.assets.map((a) => a.svgPolygonId)).toEqual(['L11_R01', 'L11_R02']);
+    } finally {
+      fetchSpy.mockRestore();
+      await pool.query(`DELETE FROM assets WHERE location_id = $1`, [FLOOR_11_ID]);
+      await pool.query(
+        `UPDATE locations SET svg_source_url = NULL, metadata = '{"usage":"Executive Boardroom & Penthouse Suites","netLeasableAreaSqm":960,"awaitingSvgUpload":true}'::jsonb WHERE id = $1`,
+        [FLOOR_11_ID],
+      );
+    }
   });
 });

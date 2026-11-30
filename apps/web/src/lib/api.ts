@@ -1,16 +1,48 @@
 import type {
+  AccountItem,
+  ApplicationDetailResponse,
+  ApplicationDocumentDto,
+  ApplicationListItem,
   AssetActivityItem,
   AssetDetailResponse,
   AssetListItem,
+  AuditLogItem,
   AuthUser,
+  ContractDetailResponse,
+  ContractListItem,
+  CreateApplicationInput,
   CreateAssetActivityBody,
   CreateAssetInput,
+  CreateContractInput,
+  CreateTenantInput,
+  CreateUserInput,
+  DashboardOverviewResponse,
   FloorGeoJsonResponse,
   FloorplanResponse,
+  InvoiceDetailResponse,
+  InvoiceListItem,
   LocationTreeNode,
   LoginInput,
+  NotificationsResponse,
+  OnboardingSettingsDto,
+  PaymentDto,
+  PrepareContractFromApplicationInput,
+  PresignDocumentUploadInput,
+  RecordPaymentBody,
+  RegisterApplicationDocumentBody,
+  ReviewApplicationInput,
+  SubmitApplicationInput,
   SvgImportResponse,
+  TenantDetailResponse,
+  TenantListItem,
+  TerminateContractInput,
+  UpdateAccountStatusInput,
+  UpdateApplicationStageInput,
   UpdateAssetInput,
+  UpdateContractInput,
+  UpdateOnboardingSettingsInput,
+  UpdateTenantInput,
+  VerifyApplicationDocumentInput,
 } from '@intiva/shared';
 
 export class ApiClientError extends Error {
@@ -85,6 +117,89 @@ export interface AssetListFilters {
   search?: string;
   page?: number;
   pageSize?: number;
+}
+
+export interface TenantListResponse {
+  items: TenantListItem[];
+  total: number;
+  page: number;
+  pageSize: number;
+}
+
+export interface ContractListResponse {
+  items: ContractListItem[];
+  total: number;
+  page: number;
+  pageSize: number;
+  summary: {
+    total: number;
+    active: number;
+    expiringSoon: number;
+    draft: number;
+    completed: number;
+    terminated: number;
+    activeValueIdr: number;
+  };
+}
+
+export interface InvoiceListResponse {
+  items: InvoiceListItem[];
+  total: number;
+  page: number;
+  pageSize: number;
+  summary: {
+    totalCount: number;
+    issuedCount: number;
+    partialCount: number;
+    paidCount: number;
+    overdueCount: number;
+    totalInvoicedIdr: number;
+    totalPaidIdr: number;
+    totalOutstandingIdr: number;
+    overdueAmountIdr: number;
+  };
+}
+
+export interface ApplicationListResponse {
+  items: ApplicationListItem[];
+  total: number;
+  page: number;
+  pageSize: number;
+  summary: {
+    total: number;
+    draft: number;
+    inquiry: number;
+    contractPendingSignature: number;
+    active: number;
+    paused: number;
+    rejected: number;
+    cancelled: number;
+  };
+}
+
+export interface AccountListResponse {
+  items: AccountItem[];
+  total: number;
+  page: number;
+  pageSize: number;
+  summary: {
+    total: number;
+    admins: number;
+    internals: number;
+    clients: number;
+    suspended: number;
+  };
+}
+
+export interface AuditLogListResponse {
+  items: AuditLogItem[];
+  total: number;
+  page: number;
+  pageSize: number;
+  facets: {
+    entityTypes: string[];
+    actions: string[];
+  };
 }
 
 export const api = {
@@ -171,5 +286,301 @@ export const api = {
       method: 'POST',
       body: JSON.stringify(payload),
     });
+  },
+
+  // --- Phase 2: Executive Dashboard ---
+  getDashboardOverview() {
+    return requestJson<DashboardOverviewResponse>('/api/dashboard/overview');
+  },
+
+  // --- Phase 2: Tenants ---
+  listTenants(filters: { search?: string; legalEntityType?: string; page?: number; pageSize?: number } = {}) {
+    const params = new URLSearchParams();
+    if (filters.search) params.set('search', filters.search);
+    if (filters.legalEntityType) params.set('legalEntityType', filters.legalEntityType);
+    if (filters.page) params.set('page', String(filters.page));
+    if (filters.pageSize) params.set('pageSize', String(filters.pageSize));
+    const qs = params.toString();
+    return requestJson<TenantListResponse>(`/api/tenants${qs ? `?${qs}` : ''}`);
+  },
+  getTenant(id: string) {
+    return requestJson<{ tenant: TenantDetailResponse }>(`/api/tenants/${id}`);
+  },
+  createTenant(payload: CreateTenantInput) {
+    return requestJson<{ tenant: TenantDetailResponse }>('/api/tenants', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+  updateTenant(id: string, payload: UpdateTenantInput) {
+    return requestJson<{ tenant: TenantDetailResponse }>(`/api/tenants/${id}`, {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  // --- Phase 2: Contracts ---
+  listContracts(
+    filters: { status?: string; tenantId?: string; search?: string; page?: number; pageSize?: number } = {},
+  ) {
+    const params = new URLSearchParams();
+    if (filters.status) params.set('status', filters.status);
+    if (filters.tenantId) params.set('tenantId', filters.tenantId);
+    if (filters.search) params.set('search', filters.search);
+    if (filters.page) params.set('page', String(filters.page));
+    if (filters.pageSize) params.set('pageSize', String(filters.pageSize));
+    const qs = params.toString();
+    return requestJson<ContractListResponse>(`/api/contracts${qs ? `?${qs}` : ''}`);
+  },
+  getContract(id: string) {
+    return requestJson<{ contract: ContractDetailResponse }>(`/api/contracts/${id}`);
+  },
+  createContract(payload: CreateContractInput) {
+    return requestJson<{ contract: ContractDetailResponse }>('/api/contracts', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+  updateContract(id: string, payload: UpdateContractInput) {
+    return requestJson<{ contract: ContractDetailResponse }>(`/api/contracts/${id}`, {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    });
+  },
+  activateContract(id: string) {
+    return requestJson<{ contract: ContractDetailResponse; generatedInvoiceCount: number }>(
+      `/api/contracts/${id}/activate`,
+      { method: 'POST' },
+    );
+  },
+  terminateContract(id: string, payload: Partial<TerminateContractInput> = {}) {
+    return requestJson<{ contract: ContractDetailResponse }>(`/api/contracts/${id}/terminate`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+  getContractPdfUrl(id: string) {
+    return `/api/contracts/${id}/pdf`;
+  },
+
+  // --- Phase 2: Billing & Payments ---
+  listInvoices(
+    filters: {
+      status?: string;
+      contractId?: string;
+      tenantId?: string;
+      search?: string;
+      page?: number;
+      pageSize?: number;
+    } = {},
+  ) {
+    const params = new URLSearchParams();
+    if (filters.status) params.set('status', filters.status);
+    if (filters.contractId) params.set('contractId', filters.contractId);
+    if (filters.tenantId) params.set('tenantId', filters.tenantId);
+    if (filters.search) params.set('search', filters.search);
+    if (filters.page) params.set('page', String(filters.page));
+    if (filters.pageSize) params.set('pageSize', String(filters.pageSize));
+    const qs = params.toString();
+    return requestJson<InvoiceListResponse>(`/api/invoices${qs ? `?${qs}` : ''}`);
+  },
+  getInvoice(id: string) {
+    return requestJson<{ invoice: InvoiceDetailResponse }>(`/api/invoices/${id}`);
+  },
+  recordPayment(invoiceId: string, payload: RecordPaymentBody) {
+    return requestJson<{ payment: PaymentDto | null; invoice: InvoiceDetailResponse }>(
+      `/api/invoices/${invoiceId}/payments`,
+      {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      },
+    );
+  },
+  getInvoicePdfUrl(id: string) {
+    return `/api/invoices/${id}/pdf`;
+  },
+
+  // --- Phase 3: Tenant Onboarding & Documents ---
+  listApplications(
+    filters: { status?: string; search?: string; page?: number; pageSize?: number } = {},
+  ) {
+    const params = new URLSearchParams();
+    if (filters.status) params.set('status', filters.status);
+    if (filters.search) params.set('search', filters.search);
+    if (filters.page) params.set('page', String(filters.page));
+    if (filters.pageSize) params.set('pageSize', String(filters.pageSize));
+    const qs = params.toString();
+    return requestJson<ApplicationListResponse>(`/api/applications${qs ? `?${qs}` : ''}`);
+  },
+  getApplication(id: string) {
+    return requestJson<{ application: ApplicationDetailResponse }>(`/api/applications/${id}`);
+  },
+  createApplication(payload: Partial<CreateApplicationInput> = {}) {
+    return requestJson<{ application: ApplicationDetailResponse }>('/api/applications', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+  updateApplicationStage(id: string, payload: UpdateApplicationStageInput) {
+    return requestJson<{ application: ApplicationDetailResponse }>(
+      `/api/applications/${id}/stage`,
+      {
+        method: 'PATCH',
+        body: JSON.stringify(payload),
+      },
+    );
+  },
+  submitApplication(id: string, payload: SubmitApplicationInput = {}) {
+    return requestJson<{ application: ApplicationDetailResponse }>(
+      `/api/applications/${id}/submit`,
+      {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      },
+    );
+  },
+  reviewApplication(id: string, payload: ReviewApplicationInput) {
+    return requestJson<{ application: ApplicationDetailResponse }>(
+      `/api/applications/${id}/review`,
+      {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      },
+    );
+  },
+  prepareContractFromApplication(
+    id: string,
+    payload: PrepareContractFromApplicationInput = {},
+  ) {
+    return requestJson<{
+      application: ApplicationDetailResponse;
+      contract: ContractDetailResponse;
+    }>(`/api/applications/${id}/prepare-contract`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+  activateApplication(id: string) {
+    return requestJson<{
+      application: ApplicationDetailResponse;
+      contract: ContractDetailResponse;
+      generatedInvoiceCount: number;
+    }>(`/api/applications/${id}/activate`, {
+      method: 'POST',
+    });
+  },
+  presignDocumentUpload(applicationId: string, payload: PresignDocumentUploadInput) {
+    return requestJson<{
+      uploadUrl: string;
+      storageKey: string;
+      expiresInSeconds: number;
+      rateLimit: { used: number; limit: number; remaining: number };
+    }>(`/api/applications/${applicationId}/documents/presign`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+  registerApplicationDocument(applicationId: string, payload: RegisterApplicationDocumentBody) {
+    return requestJson<{ document: ApplicationDocumentDto }>(
+      `/api/applications/${applicationId}/documents`,
+      {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      },
+    );
+  },
+  getDocumentDownloadUrl(applicationId: string, docId: string) {
+    return requestJson<{
+      downloadUrl: string;
+      expiresInSeconds: number;
+      originalFilename: string;
+      mimeType: string;
+    }>(`/api/applications/${applicationId}/documents/${docId}/download`);
+  },
+  verifyApplicationDocument(
+    applicationId: string,
+    docId: string,
+    payload: VerifyApplicationDocumentInput,
+  ) {
+    return requestJson<{ document: ApplicationDocumentDto }>(
+      `/api/applications/${applicationId}/documents/${docId}/verify`,
+      {
+        method: 'PATCH',
+        body: JSON.stringify(payload),
+      },
+    );
+  },
+  deleteApplicationDocument(applicationId: string, docId: string) {
+    return requestJson<{ ok: boolean; deletedId: string }>(
+      `/api/applications/${applicationId}/documents/${docId}`,
+      { method: 'DELETE' },
+    );
+  },
+  getOnboardingSettings() {
+    return requestJson<{ settings: OnboardingSettingsDto }>('/api/onboarding/settings');
+  },
+  updateOnboardingSettings(payload: UpdateOnboardingSettingsInput) {
+    return requestJson<{ settings: OnboardingSettingsDto }>('/api/onboarding/settings', {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  // --- Phase 3: Admin Accounts, Audit Logs & Notifications ---
+  listAccounts(
+    filters: {
+      role?: string;
+      isSuspended?: boolean;
+      search?: string;
+      page?: number;
+      pageSize?: number;
+    } = {},
+  ) {
+    const params = new URLSearchParams();
+    if (filters.role) params.set('role', filters.role);
+    if (filters.isSuspended !== undefined) params.set('isSuspended', String(filters.isSuspended));
+    if (filters.search) params.set('search', filters.search);
+    if (filters.page) params.set('page', String(filters.page));
+    if (filters.pageSize) params.set('pageSize', String(filters.pageSize));
+    const qs = params.toString();
+    return requestJson<AccountListResponse>(`/api/accounts${qs ? `?${qs}` : ''}`);
+  },
+  createAccount(payload: CreateUserInput) {
+    return requestJson<{ account: AccountItem }>('/api/accounts', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+  updateAccountStatus(id: string, payload: UpdateAccountStatusInput) {
+    return requestJson<{ account: AccountItem; revokedSessionsCount: number }>(
+      `/api/accounts/${id}/status`,
+      {
+        method: 'PATCH',
+        body: JSON.stringify(payload),
+      },
+    );
+  },
+  listAuditLogs(
+    filters: {
+      entityType?: string;
+      action?: string;
+      actorId?: string;
+      search?: string;
+      page?: number;
+      pageSize?: number;
+    } = {},
+  ) {
+    const params = new URLSearchParams();
+    if (filters.entityType) params.set('entityType', filters.entityType);
+    if (filters.action) params.set('action', filters.action);
+    if (filters.actorId) params.set('actorId', filters.actorId);
+    if (filters.search) params.set('search', filters.search);
+    if (filters.page) params.set('page', String(filters.page));
+    if (filters.pageSize) params.set('pageSize', String(filters.pageSize));
+    const qs = params.toString();
+    return requestJson<AuditLogListResponse>(`/api/audit-logs${qs ? `?${qs}` : ''}`);
+  },
+  getNotifications() {
+    return requestJson<NotificationsResponse>('/api/notifications');
   },
 };

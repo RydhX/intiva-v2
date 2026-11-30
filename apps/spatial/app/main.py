@@ -5,6 +5,7 @@ import os
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
+from app.routers.documents import router as documents_router
 from app.routers.spatial import router as spatial_router
 
 
@@ -31,6 +32,7 @@ app.add_middleware(
 )
 
 app.include_router(spatial_router)
+app.include_router(documents_router)
 
 
 @app.get("/health", tags=["system"])
@@ -44,5 +46,7 @@ async def health() -> dict[str, object]:
             "geopandas": _pkg_version("geopandas"),
             "svgpathtools": _pkg_version("svgpathtools"),
             "pyproj": _pkg_version("pyproj"),
+            "jinja2": _pkg_version("jinja2"),
+            "weasyprint": _pkg_version("weasyprint"),
         },
     }

@@ -18,10 +18,9 @@ import zipfile
 import geopandas as gpd
 import numpy as np
 from pyproj import Transformer
-from shapely import make_valid
+from shapely import make_valid, transform as shapely_transform
 from shapely.geometry import GeometryCollection, MultiPolygon, Polygon, mapping
 from shapely.geometry.polygon import orient
-from shapely.ops import transform as shapely_transform
 
 
 class ShapefileParseError(ValueError):
@@ -40,7 +39,12 @@ def compute_area_sqm_utm(geom_wgs84: Polygon | MultiPolygon) -> tuple[float, int
     centroid = geom_wgs84.centroid
     utm_epsg = compute_utm_epsg(float(centroid.x), float(centroid.y))
     transformer = Transformer.from_crs("EPSG:4326", f"EPSG:{utm_epsg}", always_xy=True)
-    projected = shapely_transform(transformer.transform, geom_wgs84)
+
+    def _project_coords(coords: np.ndarray) -> np.ndarray:
+        xs, ys = transformer.transform(coords[:, 0], coords[:, 1])
+        return np.column_stack((xs, ys))
+
+    projected = shapely_transform(geom_wgs84, _project_coords)
     return round(float(projected.area), 2), utm_epsg
 
 

@@ -31,7 +31,8 @@ export function ProtectedRoute({ children, allowedRoles }: ProtectedRouteProps) 
   }
 
   if (allowedRoles && !allowedRoles.includes(user.role)) {
-    return <Navigate to="/map" replace />;
+    const fallback = user.role === 'client' ? '/portal' : '/';
+    return <Navigate to={fallback} replace />;
   }
 
   return <>{children}</>;

@@ -6,3 +6,6 @@ shapely>=2.0.7
 geopandas>=1.0.1
 svgpathtools>=1.6.1
 pyproj>=3.7.0
+jinja2>=3.1.0
+weasyprint>=63.0
+xhtml2pdf>=0.2.16

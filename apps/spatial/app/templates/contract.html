@@ -1,0 +1,358 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>Contract {{ data.contract_number }}</title>
+  <style>
+    @page {
+      size: A4;
+      margin: 16mm 16mm 18mm 16mm;
+    }
+    body {
+      font-family: Helvetica, Arial, sans-serif;
+      font-size: 9.5pt;
+      line-height: 1.45;
+      color: #0F172A;
+      margin: 0;
+      padding: 0;
+    }
+    .mono {
+      font-family: "Courier New", Courier, monospace;
+    }
+    .muted {
+      color: #64748B;
+    }
+    .secondary {
+      color: #475569;
+    }
+    .header-table {
+      width: 100%;
+      border-collapse: collapse;
+      border-bottom: 2px solid #0F172A;
+      margin-bottom: 16px;
+    }
+    .header-table td {
+      vertical-align: top;
+      padding-bottom: 10px;
+    }
+    .brand-title {
+      font-size: 16pt;
+      font-weight: bold;
+      color: #0F172A;
+    }
+    .brand-sub {
+      font-size: 8pt;
+      text-transform: uppercase;
+      letter-spacing: 1px;
+      color: #64748B;
+      margin-top: 2px;
+    }
+    .doc-label {
+      font-size: 14pt;
+      font-weight: bold;
+      text-align: right;
+      color: #0F172A;
+    }
+    .doc-number {
+      font-size: 10pt;
+      text-align: right;
+      color: #2563EB;
+      margin-top: 3px;
+    }
+    .status-pill {
+      display: inline-block;
+      padding: 2px 8px;
+      font-size: 8pt;
+      font-weight: bold;
+      border: 1px solid #CBD5E1;
+      background-color: #F1F5F9;
+      color: #0F172A;
+      margin-top: 4px;
+    }
+    .status-ACTIVE {
+      background-color: #EFF6FF;
+      color: #1D4ED8;
+      border-color: #BFDBFE;
+    }
+    .status-DRAFT {
+      background-color: #FFFBEB;
+      color: #B45309;
+      border-color: #FDE68A;
+    }
+    .status-TERMINATED {
+      background-color: #FEF2F2;
+      color: #B91C1C;
+      border-color: #FECACA;
+    }
+    .meta-grid {
+      width: 100%;
+      border-collapse: collapse;
+      margin-bottom: 16px;
+    }
+    .meta-grid td {
+      vertical-align: top;
+      width: 50%;
+      padding: 10px 12px;
+      border: 1px solid #E4E7EC;
+      background-color: #F7F8FA;
+    }
+    .section-label {
+      font-size: 7.5pt;
+      font-weight: bold;
+      text-transform: uppercase;
+      letter-spacing: 0.8px;
+      color: #64748B;
+      margin-bottom: 5px;
+    }
+    .section-heading {
+      font-size: 10pt;
+      font-weight: bold;
+      color: #0F172A;
+      border-bottom: 1px solid #CBD5E1;
+      padding-bottom: 4px;
+      margin: 14px 0 8px 0;
+    }
+    .data-table {
+      width: 100%;
+      border-collapse: collapse;
+      margin-bottom: 14px;
+    }
+    .data-table th {
+      background-color: #0F172A;
+      color: #FFFFFF;
+      font-size: 7.5pt;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+      padding: 6px 8px;
+      text-align: left;
+      border: 1px solid #0F172A;
+    }
+    .data-table th.num,
+    .data-table td.num {
+      text-align: right;
+    }
+    .data-table td {
+      padding: 7px 8px;
+      border: 1px solid #E4E7EC;
+      font-size: 8.5pt;
+    }
+    .data-table tr.summary-row td {
+      background-color: #F7F8FA;
+      font-weight: bold;
+      border-top: 1px solid #CBD5E1;
+    }
+    .terms-box {
+      border: 1px solid #E4E7EC;
+      background-color: #F7F8FA;
+      padding: 10px 12px;
+      margin-bottom: 14px;
+    }
+    .kv-table {
+      width: 100%;
+      border-collapse: collapse;
+    }
+    .kv-table td {
+      border: none;
+      background: transparent;
+      padding: 2.5px 0;
+      font-size: 8.8pt;
+    }
+    .kv-label {
+      color: #64748B;
+      width: 44%;
+    }
+    .kv-val {
+      font-weight: bold;
+      color: #0F172A;
+      text-align: right;
+    }
+    .sig-table {
+      width: 100%;
+      border-collapse: collapse;
+      margin-top: 26px;
+    }
+    .sig-table td {
+      width: 50%;
+      vertical-align: top;
+      padding: 8px 12px;
+      border: 1px solid #E4E7EC;
+    }
+    .sig-space {
+      height: 48px;
+    }
+    .footer-note {
+      margin-top: 18px;
+      padding-top: 8px;
+      border-top: 1px solid #E4E7EC;
+      font-size: 7.8pt;
+      color: #64748B;
+    }
+  </style>
+</head>
+<body>
+  <table class="header-table">
+    <tr>
+      <td style="width: 55%;">
+        <div class="brand-title">PT INTI (Persero) · INTIVA</div>
+        <div class="brand-sub">Commercial Space Lease Agreement Summary</div>
+        <div class="secondary" style="margin-top: 5px; font-size: 8.5pt;">
+          Kawasan Pusat PT INTI — Jl. Moch. Toha No. 77, Bandung 40253
+        </div>
+      </td>
+      <td style="width: 45%; text-align: right;">
+        <div class="doc-label">LEASE CONTRACT</div>
+        <div class="doc-number mono">{{ data.contract_number }}</div>
+        <div>
+          <span class="status-pill status-{{ data.status }}">
+            {{ data.status }}
+          </span>
+        </div>
+      </td>
+    </tr>
+  </table>
+
+  <table class="meta-grid">
+    <tr>
+      <td>
+        <div class="section-label">Lessee (Tenant)</div>
+        <div style="font-size: 10.5pt; font-weight: bold; margin-bottom: 3px;">
+          {{ data.tenant_name }}
+        </div>
+        {% if data.tenant_legal_entity %}
+        <div class="secondary" style="font-size: 8.5pt;">Legal Entity: {{ data.tenant_legal_entity }}</div>
+        {% endif %}
+        <div class="secondary" style="font-size: 8.5pt;">PIC: {{ data.tenant_pic_name }}</div>
+        <div class="secondary" style="font-size: 8.5pt;">{{ data.tenant_pic_email }} · {{ data.tenant_pic_phone }}</div>
+        {% if data.tenant_npwp %}
+        <div class="mono secondary" style="font-size: 8pt; margin-top: 2px;">NPWP: {{ data.tenant_npwp }}</div>
+        {% endif %}
+        {% if data.tenant_address %}
+        <div class="muted" style="font-size: 8pt; margin-top: 3px;">{{ data.tenant_address }}</div>
+        {% endif %}
+      </td>
+      <td>
+        <div class="section-label">Lease Period &amp; Commercial Terms</div>
+        <table class="kv-table">
+          <tr>
+            <td class="kv-label">Commencement Date</td>
+            <td class="kv-val mono">{{ data.start_date }}</td>
+          </tr>
+          <tr>
+            <td class="kv-label">Expiration Date</td>
+            <td class="kv-val mono">{{ data.end_date }}</td>
+          </tr>
+          <tr>
+            <td class="kv-label">Total Contract Value</td>
+            <td class="kv-val mono">{{ data.total_value_idr | idr }}</td>
+          </tr>
+          <tr>
+            <td class="kv-label">Payment Scheme</td>
+            <td class="kv-val mono">
+              {{ data.scheme }}
+              {% if data.scheme == 'DP' %}
+                (DP {{ "%.0f"|format(data.dp_percentage) }}% + {{ data.installment_count }}x)
+              {% elif data.scheme == 'TERMIN' %}
+                ({{ data.installment_count }} Installments)
+              {% else %}
+                (Single Full Payment)
+              {% endif %}
+            </td>
+          </tr>
+          <tr>
+            <td class="kv-label">Utilities Included</td>
+            <td class="kv-val">{{ 'Yes (Included)' if data.utilities_included else 'No (Billed Separately)' }}</td>
+          </tr>
+        </table>
+      </td>
+    </tr>
+  </table>
+
+  <div class="section-heading">1. Leased Spatial Units &amp; Allocated Assets</div>
+  <table class="data-table">
+    <thead>
+      <tr>
+        <th style="width: 18%;">Unit Code</th>
+        <th style="width: 32%;">Asset / Space Name</th>
+        <th style="width: 18%;">Location</th>
+        <th class="num" style="width: 13%;">Area (m²)</th>
+        <th class="num" style="width: 19%;">Agreed Value</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for asset in data.assets %}
+      <tr>
+        <td class="mono" style="font-weight: bold;">{{ asset.code }}</td>
+        <td>{{ asset.name }}</td>
+        <td class="secondary">{{ asset.location_name }}</td>
+        <td class="num mono">{{ asset.area_sqm | sqm }}</td>
+        <td class="num mono">{{ asset.agreed_price_idr | idr }}</td>
+      </tr>
+      {% endfor %}
+      <tr class="summary-row">
+        <td colspan="3">Total Allocated Portfolio ({{ data.assets | length }} unit{{ 's' if data.assets|length != 1 else '' }})</td>
+        <td class="num mono">{{ data.total_area_sqm | sqm }}</td>
+        <td class="num mono">{{ data.total_value_idr | idr }}</td>
+      </tr>
+    </tbody>
+  </table>
+
+  {% if data.schedule and data.schedule|length > 0 %}
+  <div class="section-heading">2. Scheduled Billing &amp; Payment Milestones</div>
+  <table class="data-table">
+    <thead>
+      <tr>
+        <th style="width: 8%;">#</th>
+        <th style="width: 44%;">Milestone</th>
+        <th style="width: 15%;">Issue Date</th>
+        <th style="width: 15%;">Due Date</th>
+        <th class="num" style="width: 18%;">Amount (IDR)</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for row in data.schedule %}
+      <tr>
+        <td class="mono">{{ row.installment_no }}</td>
+        <td>{{ row.label }}</td>
+        <td class="mono">{{ row.issue_date }}</td>
+        <td class="mono">{{ row.due_date }}</td>
+        <td class="num mono" style="font-weight: bold;">{{ row.amount_idr | idr }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {% endif %}
+
+  {% if data.notes %}
+  <div class="terms-box">
+    <div class="section-label">Special Provisions &amp; Remarks</div>
+    <div style="font-size: 8.8pt; color: #334155;">{{ data.notes }}</div>
+  </div>
+  {% endif %}
+
+  <table class="sig-table">
+    <tr>
+      <td>
+        <div class="section-label">Lessor (Property Management)</div>
+        <div style="font-weight: bold; font-size: 9pt;">PT Industri Telekomunikasi Indonesia (Persero)</div>
+        <div class="sig-space"></div>
+        <div style="border-top: 1px solid #94A3B8; padding-top: 4px; font-size: 8.5pt;">
+          Authorized Signatory · Asset Commercial Division
+        </div>
+      </td>
+      <td>
+        <div class="section-label">Lessee (Tenant)</div>
+        <div style="font-weight: bold; font-size: 9pt;">{{ data.tenant_name }}</div>
+        <div class="sig-space"></div>
+        <div style="border-top: 1px solid #94A3B8; padding-top: 4px; font-size: 8.5pt;">
+          {{ data.tenant_pic_name }} · Authorized Representative
+        </div>
+      </td>
+    </tr>
+  </table>
+
+  <div class="footer-note">
+    Generated by INTIVA v2 Spatial Asset Management System · {{ generated_at }} UTC ·
+    Document status: {{ data.status }}. Exact spatial allocation is governed by PostgreSQL transactional lock records.
+  </div>
+</body>
+</html>

@@ -1,6 +1,6 @@
 import { createHash, randomBytes } from 'node:crypto';
 import type { AuthUser, UserRole } from '@intiva/shared';
-import { and, eq, gt } from 'drizzle-orm';
+import { eq } from 'drizzle-orm';
 import type { Context, MiddlewareHandler } from 'hono';
 import { deleteCookie, getCookie, setCookie } from 'hono/cookie';
 import { db } from '../db/index.js';
@@ -90,7 +90,7 @@ export const requireAuth: MiddlewareHandler<{ Variables: AuthVariables }> = asyn
     })
     .from(sessions)
     .innerJoin(users, eq(sessions.userId, users.id))
-    .where(and(eq(sessions.id, sessionId), gt(sessions.expiresAt, now)))
+    .where(eq(sessions.id, sessionId))
     .limit(1);
 
   const record = rows[0];
@@ -102,6 +102,11 @@ export const requireAuth: MiddlewareHandler<{ Variables: AuthVariables }> = asyn
   if (record.isSuspended) {
     clearSessionCookie(c);
     throw new AppError(403, 'ACCOUNT_SUSPENDED', 'Your account has been suspended');
+  }
+
+  if (record.expiresAt <= now) {
+    clearSessionCookie(c);
+    throw new UnauthorizedError('Session is invalid or expired');
   }
 
   const authUser: AuthUser = {
